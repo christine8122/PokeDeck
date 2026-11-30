@@ -12,21 +12,21 @@ const features = [
   {
     title: "Browse cards",
     description: "Search by name, set, type, or rarity.",
-    color: "bg-[#3974ED]",
+    color: "bg-[#1B3CBF]",
     image: squirtle,
     imageAlt: "Squirtle",
   },
   {
     title: "Track your collection",
     description: "Keep tabs on the cards you own.",
-    color: "bg-[#FF9D36]",
+    color: "bg-[#E6562A]",
     image: charmander,
     imageAlt: "Charmander",
   },
   {
     title: "Share public decks",
     description:  "Send friends a link to your deck.",
-    color: "bg-[#4DBA77]",
+    color: "bg-[#00D580]",
     image: bulbasaur,
     imageAlt: "Bulbasaur",
   },
@@ -94,17 +94,17 @@ export default function HomePage() {
           {features.map(({ title, description, color, image, imageAlt }) => (
             <article
               key={title}
-              className="overflow-hidden  min-h-80 rounded-3xl border-2 border-primary bg-white text-slate-900"
+              className="overflow-hidden  min-h-80 rounded-1xl  border-primary  text-slate-900"
             >
-              <div className="relative isolate flex h-44 items-center justify-center">
+              <div className="relative isolate flex h-74 items-center justify-center">
                 <div
                   aria-hidden="true"
-                  className={`absolute top-1/2 left-1/2 -z-10 size-34 -translate-x-1/2 -translate-y-1/2 rounded-full ${color}`}
+                  className={`absolute top-1/2 left-1/2 -z-10 size-40 -translate-x-1/2 -translate-y-1/2 rounded-full ${color}`}
                 />
                 <Image
                   src={image}
                   alt={imageAlt}
-                  className="h-36 w-40 object-contain drop-shadow-sm"
+                  className="w-40 h-90 object-contain drop-shadow-lg"
                 />
               </div>
 
