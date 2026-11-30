@@ -3,21 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  Home,
-  LayoutDashboard,
-  Library,
-  Hammer,
-  LogIn,
-} from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { LogoutButton } from "../logout-button";
+import Image from "next/image";
+import pokeball from "@/images/pokeball.png";
 
 const navLinks = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/collection", label: "Collection", icon: Library },
-  { href: "/builder", label: "Builder", icon: Hammer },
+  { href: "/", label: "Home" },
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/builder", label: "Builder" },
+  { href: "/collection", label: "Collection" },
 ];
 
 export default function Navbar() {
@@ -54,55 +50,61 @@ export default function Navbar() {
   }, []);
 
   return (
-    <nav className="border-b border-border bg-white">
-      <div className="flex h-16 w-full items-center px-8 py-10">
+    <nav
+      aria-label="Main navigation"
+      className="w-full border-b border-border bg-white"
+    >
+      <div className="flex w-full items-center gap-3 px-9 py-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {/* PokéDecks Logo */}
-        <Link href="/" className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg border">
-            ⭐
-          </span>
-
-          <span className="text-left text-4xl font-bold">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2 md:justify-self-start">
+          <Image
+            src={pokeball}
+            alt=""
+            width={28}
+            height={28}
+            className="shrink-0" />
+          <span className="text-xl font-extrabold tracking-tight sm:text-2xl">
             PokéDecks
           </span>
         </Link>
 
         {/* Navigation Links */}
-        <div className="ml-auto flex items-center gap-3">
-          {navLinks.map((link) => {
-            const isActive = pathname === link.href;
-            const Icon = link.icon;
+        <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto whitespace-nowrap md:justify-center md:gap-5">
+          {navLinks.map(({ href, label }) => {
+            const isActive =
+              pathname === href ||
+              (href !== "/" && pathname.startsWith(`${href}/`));
 
             return (
               <Link
-                key={link.href}
-                href={link.href}
-                className={`flex items-center gap-2 rounded-xl px-3 py-2 text-lg font-medium transition-colors ${
-                  isActive
-                    ? "bg-black text-white"
-                    : "text-foreground hover:bg-gray-100"
-                }`}
+                key={href}
+                href={href}
+                aria-current={isActive ? "page" : undefined}
+                className={`shrink-0 border-b-2 px-1 py-2 text-base font-bold transition-colors md:text-lg ${
+                isActive
+                  ? "border-primary text-primary"
+                  : "border-transparent text-foreground hover:text-primary"
+               }`}
               >
-                <Icon className="h-4 w-4" />
-                {link.label}
+                {label}
               </Link>
             );
           })}
+        </div>
 
+        {/* Sign in / Logout */}
+        <div className="shrink-0 md:justify-self-end">
           {!authLoading &&
             (loggedIn ? (
               <LogoutButton />
             ) : (
               <Link
                 href="/auth/login"
-                className={`flex items-center gap-2 rounded-xl px-3 py-2 text-lg font-medium transition-colors ${
-                  pathname === "/auth/login"
-                    ? "bg-black text-white"
-                    : "text-foreground hover:bg-gray-100"
-                }`}
+                className={buttonVariants({ variant: "outline" })}
               >
-                <LogIn className="h-4 w-4" />
-                Login
+                Sign in
               </Link>
             ))}
         </div>

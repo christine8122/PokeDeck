@@ -1,92 +1,122 @@
-
+import Image from "next/image";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import pikachuHero from "@/images/pikachu-hero.png";
+import styles from "./page.module.css";
 
-import Container from "@/components/custom/Container";
-
-const highlights = [
-  { title: "1,200+", caption: "cards in the database" },
-  { title: "Owned + Wishlist", caption: "tracked side by side" },
-  { title: "Shareable", caption: "deck lists" },
+const features = [
+  {
+    title: "Browse cards",
+    description: "Search by name, type, set, or rarity.",
+    color: "bg-[#ff843d]",
+  },
+  {
+    title: "Track your collection",
+    description: "Keep tabs on the cards you own.",
+    color: "bg-[#2448d8]",
+  },
+  {
+    title: "Share public decks",
+    description: "Send friends a link to your deck.",
+    color: "bg-primary",
+  },
 ];
 
 export default function HomePage() {
   return (
-    <Container>
-      <section className="grid items-center gap-12 py-12 md:grid-cols-2 md:py-20">
-        {/* Left: copy */}
-        <div>
-          <p className="text-2xl text-muted-foreground">
-            Your collection, actually organized.
-          </p>
+    <>
+      <main>
+        <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 md:grid-cols-2 md:py-20">
+          <div>
+            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+              Build the deck you can&apos;t find{" "}
+              <span className="text-primary">in your binder.</span>
+            </h1>
 
-          <h1 className="mt-4 text-6xl font-extrabold leading-tight tracking-tight lg:text-7xl">
-            Build the deck you can&apos;t find in your binder.
-          </h1>
+            <p className="mt-5 max-w-md text-lg text-muted-foreground">
+              Track the cards you own, build your next deck, and share it
+              with friends.
+            </p>
 
-          <p className="mt-6 max-w-lg text-2xl leading-relaxed text-muted-foreground">
-            Track every card you own, theorycraft with the ones you don&apos;t,
-            and put a deck together without dumping a shoebox onto the table.
-          </p>
-
-          {/* CTAs */}
-          <div className="mt-8 flex flex-wrap gap-4">
-            <Link
-              href="/dashboard"
-              className="rounded-xl border-b-4 border-orange-600 bg-yellow-400 px-8 py-4 text-xl font-medium text-foreground transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-2"
-            >
-              Open my dashboard
-            </Link>
-            <Link
-              href="/collection"
-              className="rounded-xl border-b-4 border-border bg-card px-8 py-4 text-xl font-medium text-foreground shadow-sm ring-1 ring-foreground/10 transition-all hover:bg-muted active:translate-y-0.5 active:border-b-2"
-            >
-              Browse the database
-            </Link>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link
+                href="/dashboard"
+                className={buttonVariants({ className: "h-12 px-5 text-base font-bold sm:text-lg" })}
+              >
+                Open my dashboard
+              </Link>
+              <Link
+                href="/collection"
+                className={buttonVariants({
+                  variant: "outline",
+                  className: "h-12 border-primary/30 bg-white px-5 text-base font-bold hover:border-primary hover:bg-white hover:text-foreground hover:shadow-sm motion-safe:transition-[translate,box-shadow] motion-safe:hover:-translate-y-0.5 sm:text-lg",
+                })}
+              >
+                Browse cards
+              </Link>
+            </div>
           </div>
 
-          {/* Highlights row */}
-          <dl className="mt-10 grid grid-cols-3 gap-4 text-center">
-            {highlights.map((item) => (
-              <div key={item.title}>
-                <dt className="text-2xl ml-2  mx-3 font-extrabold uppercase tracking-wider">
-                  {item.title}
-                </dt>
-                <dd className="mt-2  text-lg text-muted-foreground">
-                  {item.caption}
-                </dd>
-              </div>
+          <div className="relative isolate mx-auto aspect-[4/5] w-full max-w-96">
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-[7%] top-[17%] -z-10 aspect-square rounded-full bg-[#2448d8]"
+            />
+          <Image
+            src={pikachuHero}
+            alt="Pikachu jumping"
+            fill
+            sizes="(max-width: 420px) 90vw, 384px"
+            className="object-contain"
+            unoptimized
+          />
+          </div>
+        </section>
+
+        <section className="rounded-2xl bg-[#ededeb] px-4 py-10 sm:px-6">
+          <h2 className="text-center text-3xl font-extrabold">
+            Make it your deck
+          </h2>
+
+          <div className="mx-auto mt-6 grid max-w-6xl gap-4 md:grid-cols-3">
+            {features.map(({ title, description, color }) => (
+              <article
+                key={title}
+                className="rounded-xl border border-border bg-card p-2 text-card-foreground"
+              >
+                <div aria-hidden="true" className={`h-24 rounded-lg ${color}`} />
+                <div className="px-3 py-4">
+                  <h3 className="text-xl font-extrabold">{title}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {description}
+                  </p>
+                </div>
+              </article>
             ))}
-          </dl>
-        </div>
+          </div>
+        </section>
 
-        {/* Right: stacked card art */}
-        <CardStack />
-      </section>
-    </Container>
-  );
-}
+        <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 md:grid-cols-[1fr_minmax(0,24rem)]">
+          <div>
+            <h2 className="text-3xl font-extrabold">About PokeDecks</h2>
+            <p className="mt-4 max-w-lg text-lg leading-relaxed text-muted-foreground">
+              We built PokeDecks for people who love collecting Pokémon cards.
+              It gives you one place to see what you own, try out deck ideas,
+              and share your favorites.
+            </p>
+          </div>
 
-// Three overlapping, tilted cards like the Figma hero
-function CardStack() {
-  const cards = [
-    { className: "right-6 top-0 rotate-[-6deg] bg-yellow-400/90" },
-    { className: "right-24 top-16 rotate-[-14deg] bg-pink-500/90" },
-    {
-      className:
-        "right-40 top-36 rotate-[-28deg] bg-indigo-400/80 ring-4 ring-blue-500",
-    },
-  ];
+          <div
+            aria-hidden="true"
+            className="grid aspect-[2/1] w-full max-w-96 grid-cols-2 gap-1 rounded-xl bg-[#22263e] p-2"
+          >
+            <div className="rounded-lg bg-[#2448d8]" />
+            <div className="rounded-lg bg-[#dce2f8]" />
+          </div>
+        </section>
+      </main>
 
-  return (
-    <div aria-hidden className="relative mx-auto hidden h-[480px] w-full max-w-lg md:block">
-      {cards.map((card, i) => (
-        <div
-          key={i}
-          className={`absolute h-72 w-52 rounded-2xl shadow-lg transition-transform duration-300 hover:-translate-y-2 ${card.className}`}
-        />
-      ))}
-      {/* Soft shadow under the stack */}
-      <div className="absolute bottom-0 left-1/2 h-3 w-36 -translate-x-1/2 rounded-full bg-foreground/15 blur-md" />
-    </div>
+      
+    </>
   );
 }
