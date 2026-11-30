@@ -2,66 +2,78 @@ import Image from "next/image";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import pikachuHero from "@/images/pikachu-hero.png";
-import styles from "./page.module.css";
+import squirtle from "@/images/squirtle.png";
+import charmander from "@/images/charmander.png";
+import bulbasaur from "@/images/bulbasaur.png";
+import card1 from "@/images/card1.png";
+import card2 from "@/images/card2.png";
 
 const features = [
   {
     title: "Browse cards",
-    description: "Search by name, type, set, or rarity.",
-    color: "bg-[#ff843d]",
+    description: "Search by name, set, type, or rarity.",
+    color: "bg-[#3974ED]",
+    image: squirtle,
+    imageAlt: "Squirtle",
   },
   {
     title: "Track your collection",
     description: "Keep tabs on the cards you own.",
-    color: "bg-[#2448d8]",
+    color: "bg-[#FF9D36]",
+    image: charmander,
+    imageAlt: "Charmander",
   },
   {
     title: "Share public decks",
-    description: "Send friends a link to your deck.",
-    color: "bg-primary",
+    description:  "Send friends a link to your deck.",
+    color: "bg-[#4DBA77]",
+    image: bulbasaur,
+    imageAlt: "Bulbasaur",
   },
 ];
 
 export default function HomePage() {
   return (
-    <>
-      <main>
-        <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 md:grid-cols-2 md:py-20">
-          <div>
-            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
-              Build the deck you can&apos;t find{" "}
-              <span className="text-primary">in your binder.</span>
-            </h1>
+    <main>
+      <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-12 pb-8 md:grid-cols-2 md:pt-20">
+        <div>
+          <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+            Build the deck you can&apos;t find{" "}
+            <span className="text-primary">in your binder.</span>
+          </h1>
 
-            <p className="mt-5 max-w-md text-lg text-muted-foreground">
-              Track the cards you own, build your next deck, and share it
-              with friends.
-            </p>
+          <p className="mt-5 max-w-md text-lg text-muted-foreground">
+            Track the cards you own, build your next deck, and share it with
+            friends.
+          </p>
 
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link
-                href="/dashboard"
-                className={buttonVariants({ className: "h-12 px-5 text-base font-bold sm:text-lg" })}
-              >
-                Open my dashboard
-              </Link>
-              <Link
-                href="/collection"
-                className={buttonVariants({
-                  variant: "outline",
-                  className: "h-12 border-primary/30 bg-white px-5 text-base font-bold hover:border-primary hover:bg-white hover:text-foreground hover:shadow-sm motion-safe:transition-[translate,box-shadow] motion-safe:hover:-translate-y-0.5 sm:text-lg",
-                })}
-              >
-                Browse cards
-              </Link>
-            </div>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link
+              href="/dashboard"
+              className={buttonVariants({
+                className: "h-12 px-5 text-base font-bold sm:text-lg",
+              })}
+            >
+              Open my dashboard
+            </Link>
+            <Link
+              href="/collection"
+              className={buttonVariants({
+                variant: "outline",
+                className:
+                  "h-12 border-primary/30 bg-white px-5 text-base font-bold hover:border-primary hover:bg-white hover:text-foreground hover:shadow-sm motion-safe:transition-[translate,box-shadow] motion-safe:hover:-translate-y-0.5 sm:text-lg",
+              })}
+            >
+              Browse cards
+            </Link>
           </div>
+        </div>
 
-          <div className="relative isolate mx-auto aspect-[4/5] w-full max-w-96">
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-[7%] top-[17%] -z-10 aspect-square rounded-full bg-[#2448d8]"
-            />
+        <div className="relative isolate mx-auto aspect-[4/5] w-full max-w-96">
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-[7%] top-[17%] -z-10 aspect-square rounded-full bg-[#2448d8]"
+          />
           <Image
             src={pikachuHero}
             alt="Pikachu jumping"
@@ -70,53 +82,71 @@ export default function HomePage() {
             className="object-contain"
             unoptimized
           />
-          </div>
-        </section>
+        </div>
+      </section>
 
-        <section className="rounded-2xl bg-[#ededeb] px-4 py-10 sm:px-6">
-          <h2 className="text-center text-3xl font-extrabold">
-            Make it your deck
+      <section className="px-4 py-12 sm:px-6">
+        <h2 className="text-center text-4xl font-extrabold after:mx-auto after:mt-3 after:block after:h-1 after:w-74 after:rounded-full after:bg-primary after:content-['']">
+          Make it your deck
+        </h2>
+
+        <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-3">
+          {features.map(({ title, description, color, image, imageAlt }) => (
+            <article
+              key={title}
+              className="overflow-hidden  min-h-80 rounded-3xl border-2 border-primary bg-white text-slate-900"
+            >
+              <div className="relative isolate flex h-44 items-center justify-center">
+                <div
+                  aria-hidden="true"
+                  className={`absolute top-1/2 left-1/2 -z-10 size-34 -translate-x-1/2 -translate-y-1/2 rounded-full ${color}`}
+                />
+                <Image
+                  src={image}
+                  alt={imageAlt}
+                  className="h-36 w-40 object-contain drop-shadow-sm"
+                />
+              </div>
+
+              <div className="px-5 pt-2 pb-6 text-center">
+                <h3 className="text-xl font-extrabold leading-tight lg:text-2xl">{title}</h3>
+                <p className="mx-auto mt-2 max-w-[24ch] text-base leading-snug text-slate-700">
+                  {description}
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 md:grid-cols-[1fr_minmax(0,24rem)] lg:grid-cols-[1fr_minmax(0,30rem)]">
+        <div>
+          <h2 className="text-3xl font-extrabold after:mt-3 after:block after:h-1 after:w-62 after:rounded-full after:bg-primary after:content-['']">
+            About PokeDecks
           </h2>
+          <p className="mt-4 max-w-lg text-lg leading-relaxed text-muted-foreground">
+            We built PokeDecks for people who love collecting Pokémon cards.
+            It gives you one place to see what you own, try out deck ideas,
+            and share your favorites.
+          </p>
+        </div>
 
-          <div className="mx-auto mt-6 grid max-w-6xl gap-4 md:grid-cols-3">
-            {features.map(({ title, description, color }) => (
-              <article
-                key={title}
-                className="rounded-xl border border-border bg-card p-2 text-card-foreground"
-              >
-                <div aria-hidden="true" className={`h-24 rounded-lg ${color}`} />
-                <div className="px-3 py-4">
-                  <h3 className="text-xl font-extrabold">{title}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {description}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 md:grid-cols-[1fr_minmax(0,24rem)]">
-          <div>
-            <h2 className="text-3xl font-extrabold">About PokeDecks</h2>
-            <p className="mt-4 max-w-lg text-lg leading-relaxed text-muted-foreground">
-              We built PokeDecks for people who love collecting Pokémon cards.
-              It gives you one place to see what you own, try out deck ideas,
-              and share your favorites.
-            </p>
-          </div>
-
-          <div
-            aria-hidden="true"
-            className="grid aspect-[2/1] w-full max-w-96 grid-cols-2 gap-1 rounded-xl bg-[#22263e] p-2"
-          >
-            <div className="rounded-lg bg-[#2448d8]" />
-            <div className="rounded-lg bg-[#dce2f8]" />
-          </div>
-        </section>
-      </main>
-
-      
-    </>
+        <div
+          aria-hidden="true"
+          className="relative isolate mx-auto aspect-[4/3] w-full max-w-[30rem]"
+        >
+          <Image
+            src={card1}
+            alt=""
+            className="absolute top-[6%] right-[6%] h-auto w-[70%] rotate-12 rounded-lg"
+          />
+          <Image
+            src={card2}
+            alt=""
+            className="absolute top-[16%] left-[6%] z-10 h-auto w-[65%] -rotate-12 rounded-lg"
+          />
+        </div>
+      </section>
+    </main>
   );
 }
