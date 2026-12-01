@@ -30,8 +30,15 @@ import {
 // How many decks show under Recent Decks
 const RECENT_DECK_COUNT = 5;
 
-// How many cards show from your latest deck
-const PREVIEW_CARD_COUNT = 4;
+// How many cards show under Recently added to collection
+const RECENT_CARD_COUNT = 4;
+
+// One row of user_collections, with the card's details joined in
+type CollectionRow = {
+  card_id: string;
+  card_quantity: number | null;
+  cards: CardRow;
+};
 
 // The card details the dashboard needs (enough for the card art and its color)
 type PreviewCard = {
@@ -56,19 +63,12 @@ function rowToPreviewCard(row: CardRow): PreviewCard {
   };
 }
 
-// Each deck stores one card id per copy, so ["a", "a", "b"] becomes a: 2, b: 1
-function countCopies(cardIds: string[]) {
-  const counts = new Map<string, number>();
-  for (const id of cardIds) {
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  return counts;
-}
-
 export default function DashboardPage() {
   const router = useRouter();
   const [decks, setDecks] = useState<DeckRow[]>([]);
   const [cardsById, setCardsById] = useState<Map<string, PreviewCard>>(new Map());
+  const [recentCollection, setRecentCollection] = useState<{ card: PreviewCard; qty: number }[]>([]);
+  const [cardsOwned, setCardsOwned] = useState(0);
   const [status, setStatus] = useState<"loading" | "loggedOut" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -102,17 +102,11 @@ export default function DashboardPage() {
 
       const loadedDecks: DeckRow[] = deckData ?? [];
 
-      // Only fetch the cards we'll actually show: the first card of each recent
-      // deck (for its color dot) and a few cards from your latest deck
+      // Only fetch the cards we need for the deck list: the first card of each
+      // recent deck, for its color square
       const neededIds = new Set<string>();
       for (const deck of loadedDecks.slice(0, RECENT_DECK_COUNT)) {
         if (deck.cards.length > 0) neededIds.add(deck.cards[0]);
-      }
-      if (loadedDecks.length > 0) {
-        const latestIds = [...countCopies(loadedDecks[0].cards).keys()];
-        for (const id of latestIds.slice(0, PREVIEW_CARD_COUNT)) {
-          neededIds.add(id);
-        }
       }
 
       const loadedCards = new Map<string, PreviewCard>();
@@ -131,8 +125,50 @@ export default function DashboardPage() {
         }
       }
 
+      // Your collection, with each card's details joined in, newest first
+      const userId = userData.user.id;
+
+      async function fetchCollection(newestFirst: boolean) {
+        let query = supabase
+          .from("user_collections")
+          .select(`card_id, card_quantity, cards!inner(${CARD_COLUMNS})`)
+          .eq("user_id", userId);
+
+        if (newestFirst) {
+          query = query.order("created_at", { ascending: false });
+        }
+
+        return await query;
+      }
+
+      let collectionResult = await fetchCollection(true);
+
+      // If the table doesn't have a created_at column, load it without sorting
+      if (collectionResult.error) {
+        collectionResult = await fetchCollection(false);
+      }
+      if (cancelled) return;
+
+      // The rest of the dashboard still works without the collection
+      if (collectionResult.error) console.log(collectionResult.error.message);
+
+      const collectionRows = (collectionResult.data ?? []) as unknown as CollectionRow[];
+
+      // Every copy counts toward "Cards owned"
+      const totalOwned = collectionRows.reduce(
+        (sum, row) => sum + Number(row.card_quantity ?? 0),
+        0,
+      );
+
+      const recentCards = collectionRows.slice(0, RECENT_CARD_COUNT).map((row) => ({
+        card: rowToPreviewCard(row.cards),
+        qty: Number(row.card_quantity ?? 1),
+      }));
+
       setDecks(loadedDecks);
       setCardsById(loadedCards);
+      setCardsOwned(totalOwned);
+      setRecentCollection(recentCards);
       setStatus("ready");
     }
 
@@ -156,7 +192,7 @@ export default function DashboardPage() {
       <Container>
         <div className="py-16 text-center">
           <h1 className="text-3xl font-bold">You&apos;re not logged in</h1>
-          <p className="mt-2 text-lg text-muted-foreground">Log in to see your decks.</p>
+          <p className="mt-2 text-lg text-muted-foreground">Log in to see your collection and decks.</p>
           <Link
             href="/auth/login"
             className="mt-6 inline-flex h-12 items-center rounded-lg bg-primary px-6 text-base font-medium text-primary-foreground hover:bg-primary/80"
@@ -182,28 +218,14 @@ export default function DashboardPage() {
   // ---- Numbers for the stat cards ----
 
   const publicDecks = decks.filter((deck) => deck.public).length;
-  const cardsInDecks = decks.reduce((sum, deck) => sum + deck.cards.length, 0);
 
   const stats = [
-    { value: decks.length, label: "Decks built", ring: "ring-yellow-300" },
-    { value: publicDecks, label: "Public decks", ring: "ring-green-300" },
-    { value: cardsInDecks, label: "Cards in decks", ring: "ring-pink-300" },
+    { value: cardsOwned, label: "Cards owned", ring: "ring-yellow-300" },
+    { value: decks.length, label: "Decks built", ring: "ring-green-300" },
+    { value: publicDecks, label: "Public decks", ring: "ring-pink-300" },
   ];
 
   const recentDecks = decks.slice(0, RECENT_DECK_COUNT);
-
-  // Cards from your newest deck, with how many copies it has of each
-  const latestDeck = decks.at(0);
-  let latestCards: { card: PreviewCard; copies: number }[] = [];
-  if (latestDeck) {
-    latestCards = [...countCopies(latestDeck.cards)]
-      .slice(0, PREVIEW_CARD_COUNT)
-      .flatMap(([id, copies]) => {
-        const card = cardsById.get(id);
-        if (!card) return [];
-        return [{ card, copies }];
-      });
-  }
 
   return (
     <Container>
@@ -211,7 +233,7 @@ export default function DashboardPage() {
       <header className="mb-8">
         <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl">Welcome Back</h1>
         <p className="mt-2 text-lg text-muted-foreground sm:text-2xl">
-          Here&apos;s where your decks stand.
+          Here&apos;s where your collection and decks stand.
         </p>
       </header>
 
@@ -296,45 +318,46 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* Cards from your latest deck */}
-      {latestDeck && (
-        <Card className="shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-3xl font-bold">
-              From {latestDeck.name || "your latest deck"}
-            </CardTitle>
-            <CardAction>
-              <Link
-                href={`/builder/${latestDeck.id}`}
-                className={buttonVariants({ variant: "link", size: "default" })}
-              >
-                <span className="text-lg">Open deck</span>
-                <ChevronRight className="h-6 w-6" />
+      {/* Recently added to collection */}
+      <Card className="shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-3xl font-bold">Recently added to collection</CardTitle>
+          <CardAction>
+            <Link
+              href="/collection"
+              className={buttonVariants({ variant: "link", size: "default" })}
+            >
+              <span className="text-lg">View collection</span>
+              <ChevronRight className="h-6 w-6" />
+            </Link>
+          </CardAction>
+        </CardHeader>
+
+        <CardContent>
+          {recentCollection.length === 0 && (
+            <p className="py-6 text-center text-lg text-muted-foreground">
+              Your collection is empty.{" "}
+              <Link href="/collection" className="font-semibold text-foreground underline">
+                Add your first cards
               </Link>
-            </CardAction>
-          </CardHeader>
+              .
+            </p>
+          )}
 
-          <CardContent>
-            {latestCards.length === 0 && (
-              <p className="py-6 text-center text-lg text-muted-foreground">
-                This deck doesn&apos;t have any cards yet.
-              </p>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-              {latestCards.map(({ card, copies }) => (
-                <PokemonCard
-                  key={card.id}
-                  card={card}
-                  copies={copies}
-                  label={`Open ${latestDeck.name || "deck"} in the builder`}
-                  onOpen={() => router.push(`/builder/${latestDeck.id}`)}
-                />
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+            {recentCollection.map(({ card, qty }) => (
+              <PokemonCard
+                key={card.id}
+                card={card}
+                // Same as the collection page: only show the badge at 2 or more
+                copies={qty > 1 ? qty : 0}
+                label={`View ${card.name} in your collection`}
+                onOpen={() => router.push("/collection")}
+              />
+            ))}
+          </div>
+        </CardContent>
+      </Card>
     </Container>
   );
 }

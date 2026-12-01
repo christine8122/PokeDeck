@@ -9,6 +9,7 @@ import {
   Library,
   Hammer,
   LogIn,
+  User,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { LogoutButton } from "../logout-button";
@@ -18,6 +19,7 @@ const navLinks = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/collection", label: "Collection", icon: Library },
   { href: "/builder", label: "Builder", icon: Hammer },
+  { href: "/profile", label: "Profile", icon: User },
 ];
 
 export default function Navbar() {
