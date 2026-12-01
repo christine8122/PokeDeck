@@ -1,31 +1,35 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Hammer,
   Home,
   LayoutDashboard,
   Library,
-  Hammer,
   LogIn,
   Menu,
   X,
-  type LucideIcon,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { LogoutButton } from "../logout-button";
+
+import { buttonVariants } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import pokeball from "@/images/pokeball.png";
+import { createClient } from "@/lib/supabase/client";
+import { LogoutButton } from "../logout-button";
 
+// Desktop and mobile use the same links. The mobile menu also shows the icons.
 const navLinks = [
   { href: "/", label: "Home", icon: Home },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/collection", label: "Collection", icon: Library },
   { href: "/builder", label: "Builder", icon: Hammer },
+  { href: "/collection", label: "Collection", icon: Library },
 ];
 
 export default function Navbar() {
@@ -62,105 +66,139 @@ export default function Navbar() {
     };
   }, []);
 
-  // Close the mobile menu whenever you go to a new page
+  // Close the mobile menu whenever you go to a new page.
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
 
-  // "/builder/12" should still highlight Builder, but "/" only matches Home exactly
+  // "/builder/12" should still highlight Builder. Home only matches "/".
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
-
-  // Same list of links for desktop and mobile, so they never get out of sync
-  const links = (
-    <>
-      {navLinks.map((link) => (
-        <NavItem
-          key={link.href}
-          href={link.href}
-          label={link.label}
-          icon={link.icon}
-          active={isActive(link.href)}
-        />
-      ))}
-
-      {!authLoading &&
-        (loggedIn ? (
-          <LogoutButton />
-        ) : (
-          <NavItem
-            href="/auth/login"
-            label="Login"
-            icon={LogIn}
-            active={pathname === "/auth/login"}
-          />
-        ))}
-    </>
-  );
+    pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-border bg-white lg:relative lg:z-auto">
-      <div className="flex h-16 w-full items-center px-4 sm:px-8 lg:h-20">
-        {/* PokéDecks Logo */}
-        <Link href="/" className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg border">
-            ⭐
-          </span>
-
-          <span className="text-left text-2xl font-bold sm:text-3xl lg:text-4xl">
+    <nav
+      aria-label="Main navigation"
+      className="sticky top-0 z-50 w-full border-b border-border bg-white lg:relative lg:z-auto"
+    >
+      <div className="flex h-16 w-full items-center px-4 sm:px-8 lg:grid lg:h-20 lg:grid-cols-[1fr_auto_1fr] lg:gap-6 lg:px-9">
+        {/* PokéDecks logo */}
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2 lg:justify-self-start"
+        >
+          <Image
+            src={pokeball}
+            alt=""
+            width={28}
+            height={28}
+            className="shrink-0"
+          />
+          <span className="text-xl font-extrabold tracking-tight sm:text-2xl">
             PokéDecks
           </span>
         </Link>
 
-        {/* Desktop links: only on large screens */}
-        <div className="ml-auto hidden items-center gap-3 lg:flex">
-          {links}
+        {/* Desktop links stay centered between the logo and sign-in button. */}
+        <div className="hidden items-center justify-center gap-5 lg:flex">
+          {navLinks.map(({ href, label }) => {
+            const active = isActive(href);
+
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={`shrink-0 border-b-2 px-1 py-2 text-lg font-bold transition-colors ${
+                  active
+                    ? "border-primary text-primary"
+                    : "border-transparent text-foreground hover:text-primary"
+                }`}
+              >
+                {label}
+              </Link>
+            );
+          })}
         </div>
 
-        {/* Mobile menu: drops down from the button on smaller screens.
-            The Popover handles Escape, tapping outside, and the open/close animation. */}
-        <Popover open={menuOpen} onOpenChange={(open) => setMenuOpen(open)}>
+        {/* Desktop sign in / logout */}
+        <div className="hidden justify-self-end lg:block">
+          {!authLoading &&
+            (loggedIn ? (
+              <LogoutButton />
+            ) : (
+              <Link
+                href="/auth/login"
+                aria-current={isActive("/auth/login") ? "page" : undefined}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Sign in
+              </Link>
+            ))}
+        </div>
+
+        {/* Mobile menu. The popover handles Escape and tapping outside. */}
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="ml-auto flex size-11 items-center justify-center rounded-xl hover:bg-gray-100 lg:hidden"
+            className="ml-auto flex size-11 items-center justify-center rounded-xl hover:bg-muted lg:hidden"
           >
-            {menuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
+            {menuOpen ? (
+              <X aria-hidden="true" className="size-6" />
+            ) : (
+              <Menu aria-hidden="true" className="size-6" />
+            )}
           </PopoverTrigger>
 
           <PopoverContent
             align="end"
             sideOffset={8}
-            className="flex w-64 flex-col gap-1 rounded-xl p-2 lg:hidden"
+            aria-label="Mobile navigation"
+            className="flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-xl p-2 lg:hidden"
           >
-            {links}
+            {navLinks.map(({ href, label, icon: Icon }) => {
+              const active = isActive(href);
+
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMenuOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-3 font-bold transition-colors ${
+                    active
+                      ? "bg-primary/10 text-primary"
+                      : "text-foreground hover:bg-muted"
+                  }`}
+                >
+                  <Icon aria-hidden="true" className="size-4" />
+                  {label}
+                </Link>
+              );
+            })}
+
+            {!authLoading && (
+              <div className="mt-1 border-t border-border pt-2">
+                {loggedIn ? (
+                  <LogoutButton />
+                ) : (
+                  <Link
+                    href="/auth/login"
+                    onClick={() => setMenuOpen(false)}
+                    aria-current={isActive("/auth/login") ? "page" : undefined}
+                    className={buttonVariants({
+                      variant: "outline",
+                      className: "w-full justify-start gap-3",
+                    })}
+                  >
+                    <LogIn aria-hidden="true" className="size-4" />
+                    Sign in
+                  </Link>
+                )}
+              </div>
+            )}
           </PopoverContent>
         </Popover>
       </div>
     </nav>
-  );
-}
-
-function NavItem({
-  href,
-  label,
-  icon: Icon,
-  active,
-}: {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  active: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-2 rounded-xl px-3 py-3 text-lg font-medium transition-colors lg:py-2 ${
-        active ? "bg-black text-white" : "text-foreground hover:bg-gray-100"
-      }`}
-    >
-      <Icon className="h-4 w-4" />
-      {label}
-    </Link>
   );
 }
