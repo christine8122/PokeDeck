@@ -147,6 +147,38 @@ export type Database = {
         }
         Relationships: []
       }
+      user_collections: {
+        Row: {
+          added_at: string | null
+          card_condition: string | null
+          card_id: string
+          card_quantity: number
+          user_id: string
+        }
+        Insert: {
+          added_at?: string | null
+          card_condition?: string | null
+          card_id: string
+          card_quantity?: number
+          user_id?: string
+        }
+        Update: {
+          added_at?: string | null
+          card_condition?: string | null
+          card_id?: string
+          card_quantity?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_collections_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_decks: {
         Row: {
           cards: string[]
