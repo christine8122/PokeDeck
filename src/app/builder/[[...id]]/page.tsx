@@ -842,7 +842,7 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
   // Phones pass false because their New deck button lives in the bottom bar.
   const renderDeckPanel = (showNewDeck: boolean) => (
     <>
-      <Card className="shadow-md">
+      <Card className="shadow-md ring-1 ring-[#1B3CBF]/25">
         <CardContent className="space-y-5">
           {currentDeckId !== null && deck.length === 0 ? (
             <p>Loading...</p>
@@ -994,7 +994,7 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
       </Card>
 
       {/* All saved decks */}
-      <Card className="mt-6 shadow-md">
+      <Card className="mt-6 shadow-md ring-1 ring-[#1B3CBF]/25">
         <CardContent className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl font-bold">My Decks</h2>
