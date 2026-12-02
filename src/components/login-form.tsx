@@ -99,7 +99,7 @@ export function LoginForm({
 
               <Link
                 href="/auth/forgot-password"
-                className="text-base text-[#1B3CBF] hover:underline sm:text-lg"
+                className="text-base text-primary hover:underline sm:text-lg"
               >
                 Forgot Password?
               </Link>
@@ -137,11 +137,11 @@ export function LoginForm({
 
       {/* Create Account */}
       <CardFooter className="justify-center border-t-0 bg-transparent px-6 sm:px-10">
-        <p className="text-center text-lg text-muted-foreground">
-          Don&apos;t have an account?{" "}
+        <p className="flex flex-col items-center text-center text-lg leading-tight text-muted-foreground">
+        <span>Don&apos;t have an account?</span>
           <Link
             href="/auth/sign-up"
-            className="font-medium text-[#1B3CBF] hover:underline"
+           className="whitespace-nowrap font-medium text-primary underline-offset-4 hover:underline"
           >
             Create Account
           </Link>
