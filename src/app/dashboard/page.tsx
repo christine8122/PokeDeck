@@ -1,233 +1,152 @@
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-
-import Container from "@/components/custom/Container";
-import { buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import Image from "next/image";
-import cardpack from "@/images/coolpack2.png";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import pikachuHero from "@/images/pikachu-hero.png";
+import squirtle from "@/images/squirtle.png";
+import charmander from "@/images/charmander.png";
+import bulbasaur from "@/images/bulbasaur.png";
+import card1 from "@/images/card1.png";
+import card2 from "@/images/card2.png";
 
-// ---- Placeholder data will be swapped for API later ----
-
-const stats = [
-  { value: 0, label: "Cards owned", accent: "bg-[#1B3CBF]" },
-  { value: 0, label: "Decks built", accent: "bg-[#E6562A]" },
-  { value: 0, label: "Wishlist items", accent: "bg-[#00D580]" },
+const features = [
+  {
+    title: "Browse cards",
+    description: "Search by name, set, type, or rarity.",
+    color: "bg-[#1B3CBF]",
+    image: squirtle,
+    imageAlt: "Squirtle",
+  },
+  {
+    title: "Track your collection",
+    description: "Keep tabs on the cards you own.",
+    color: "bg-[#E6562A]",
+    image: charmander,
+    imageAlt: "Charmander",
+  },
+  {
+    title: "Share public decks",
+    description:  "Send friends a link to your deck.",
+    color: "bg-[#00D580]",
+    image: bulbasaur,
+    imageAlt: "Bulbasaur",
+  },
 ];
 
-const recentDecks = [
-  { id: "1", name: "Placeholder", cards: 0, edited: "0 days ago", color: "bg-primary" },
-  { id: "2", name: "Placeholder", cards: 0, edited: "0 days ago", color: "bg-blue-700" },
-  { id: "3", name: "Placeholder", cards: 0, edited: "0 days ago", color: "bg-lime-500" },
-  { id: "4", name: "Placeholder", cards: 0, edited: "0 days ago", color: "bg-amber-500" },
-];
-
-type Rarity = "Rare" | "Epic" | "Legendary";
-
-const recentCards: {
-  id: string;
-  name: string;
-  qty: number;
-  price: string;
-  set: string;
-  number: string;
-  finish: string;
-  rarity: Rarity;
-  header: string;
-  pill: string;
-}[] = [
-  { id: "1", name: "Placeholder", qty: 2, price: "$0.00", set: "Base Set", number: "#15", finish: "Rare Holo", rarity: "Rare", header: "bg-green-500", pill: "bg-green-500" },
-  { id: "2", name: "Placeholder", qty: 1, price: "$0.00", set: "Base Set", number: "#4", finish: "Rare Holo", rarity: "Epic", header: "bg-amber-300", pill: "bg-amber-300" },
-  { id: "3", name: "Placeholder", qty: 3, price: "$0.00", set: "Base Set", number: "#1", finish: "Rare Holo", rarity: "Legendary", header: "bg-lime-500", pill: "bg-lime-500" },
-  { id: "4", name: "Placeholder", qty: 1, price: "$0.00", set: "Base Set", number: "#6", finish: "Rare Holo", rarity: "Epic", header: "bg-blue-700", pill: "bg-blue-700" },
-];
-
-const rarityRibbon: Record<Rarity, string> = {
-  Rare: "bg-red-500",
-  Epic: "bg-violet-600",
-  Legendary: "bg-amber-400",
-};
-
-// ---- Page ----
-
-export default function DashboardPage() {
+export default function HomePage() {
   return (
-    <Container>
-      {/* Heading */}
-      <header className="relative mb-6 overflow-hidden rounded-2xl bg-[#2448d8] px-5 py-6 text-white sm:py-8 sm:pr-56 sm:pl-8">
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Welcome back, trainer.
-        </h1>
+    <main>
+      <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-12 pb-8 md:grid-cols-2 md:pt-20">
+        <div>
+          <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+            Build the deck you can&apos;t find{" "}
+            <span className="text-primary">in your binder.</span>
+          </h1>
 
-        <p className="mt-2 text-white/90">
-          Pick up your next deck or see what&apos;s in your binder.
-        </p>
+          <p className="mt-5 max-w-md text-lg text-muted-foreground">
+            Track the cards you own, build your next deck, and share it with
+            friends.
+          </p>
 
-        <Link
-          href="/builder"
-          className={buttonVariants({
-            className: "mt-5 h-10 gap-2 px-4 font-bold",
-          })}
-        >
-          <span aria-hidden="true">+</span>
-          New Deck
-        </Link>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link
+              href="/dashboard"
+              className={buttonVariants({
+                className: "h-12 px-5 text-base font-bold sm:text-lg",
+              })}
+            >
+              Open my dashboard
+            </Link>
+            <Link
+              href="/collection"
+              className={buttonVariants({
+                variant: "outline",
+                className:
+                  "h-12 border-primary/30 bg-white px-5 text-base font-bold hover:border-primary hover:bg-white hover:text-foreground hover:shadow-sm motion-safe:transition-[translate,box-shadow] motion-safe:hover:-translate-y-0.5 sm:text-lg",
+              })}
+            >
+              Browse cards
+            </Link>
+          </div>
+        </div>
+
+        <div className="relative isolate mx-auto aspect-[4/5] w-full max-w-96">
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-[7%] top-[17%] -z-10 aspect-square rounded-full bg-[#2448d8]"
+          />
+          <Image
+            src={pikachuHero}
+            alt="Pikachu jumping"
+            fill
+            sizes="(max-width: 420px) 90vw, 384px"
+            className="object-contain"
+            unoptimized
+          />
+        </div>
+      </section>
+
+      <section className="px-4 py-12 sm:px-6">
+        <h2 className="text-center text-4xl font-extrabold after:mx-auto after:mt-3 after:block after:h-1 after:w-74 after:rounded-full after:bg-primary after:content-['']">
+          Make it your deck
+        </h2>
+
+        <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-3">
+          {features.map(({ title, description, color, image, imageAlt }) => (
+            <article
+              key={title}
+              className="overflow-hidden  min-h-80 rounded-1xl  border-primary  text-slate-900"
+            >
+              <div className="relative isolate flex h-74 items-center justify-center">
+                <div
+                  aria-hidden="true"
+                  className={`absolute top-1/2 left-1/2 -z-10 size-40 -translate-x-1/2 -translate-y-1/2 rounded-full ${color}`}
+                />
+                <Image
+                  src={image}
+                  alt={imageAlt}
+                  className="w-40 h-90 object-contain drop-shadow-lg"
+                />
+              </div>
+
+              <div className="px-5 pt-2 pb-6 text-center">
+                <h3 className="text-xl font-extrabold leading-tight lg:text-2xl">{title}</h3>
+                <p className="mx-auto mt-2 max-w-[24ch] text-base leading-snug text-slate-700">
+                  {description}
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 md:grid-cols-[1fr_minmax(0,24rem)] lg:grid-cols-[1fr_minmax(0,30rem)]">
+        <div>
+          <h2 className="text-3xl font-extrabold after:mt-3 after:block after:h-1 after:w-62 after:rounded-full after:bg-primary after:content-['']">
+            About PokeDecks
+          </h2>
+          <p className="mt-4 max-w-lg text-lg leading-relaxed text-muted-foreground">
+            We built PokeDecks for people who love collecting Pokémon cards.
+            It gives you one place to see what you own, try out deck ideas,
+            and share your favorites.
+          </p>
+        </div>
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-8 hidden items-center justify-center sm:flex lg:right-16"
+          className="relative isolate mx-auto aspect-[4/3] w-full max-w-[30rem]"
         >
-          <div className="absolute h-40 w-44 bg-[radial-gradient(ellipse_at_center,rgba(147,197,253,0.45),transparent_72%)]" />
           <Image
-            src={cardpack}
+            src={card1}
             alt=""
-            sizes="176px"
-            className="relative h-40 w-44 rotate-6 object-contain drop-shadow-xl"
+            className="absolute top-[6%] right-[6%] h-auto w-[70%] rotate-12 rounded-lg"
+          />
+          <Image
+            src={card2}
+            alt=""
+            className="absolute top-[16%] left-[6%] z-10 h-auto w-[65%] -rotate-12 rounded-lg"
           />
         </div>
-      </header>
-
-      {/* Stat cards */}
-      <section className="mb-6 grid gap-3 sm:grid-cols-3 sm:gap-4">
-        {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-3"
-          >
-            <span
-              aria-hidden="true"
-              className={`h-13 w-1.5 shrink-0 rounded-full ${stat.accent}`}
-            />
-            <div>
-              <p className="text-3xl leading-none font-extrabold">{stat.value}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{stat.label}</p>
-            </div>
-          </div>
-        ))}
       </section>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Recent decks */}
-        <Card className="min-w-0 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-xl font-bold">Recent Decks</CardTitle>
-            <CardAction>
-              <Link
-                href="/builder"
-                className={buttonVariants({ variant: "link", size: "default" })}
-              >
-                <span>View Builder</span>
-                <ChevronRight className="size-4" />
-              </Link>
-            </CardAction>
-          </CardHeader>
-
-          <CardContent>
-            <ul className="space-y-2.5">
-              {recentDecks.map((deck) => (
-                <li key={deck.id}>
-                  <Link
-                    href={`/builder/${deck.id}`}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-background p-2.5 transition-colors hover:border-primary/50"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`size-12 shrink-0 rounded-md ${deck.color}`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-extrabold">{deck.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {deck.cards} cards · edited {deck.edited}
-                      </p>
-                    </div>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-primary"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-
-        {/* Recently added */}
-        <Card className="min-w-0 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-xl font-bold">Recently added</CardTitle>
-            <CardAction>
-              <Link
-                href="/collection"
-                className={buttonVariants({ variant: "link", size: "default" })}
-              >
-                <span>View Collection</span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-primary"
-                />
-              </Link>
-            </CardAction>
-          </CardHeader>
-
-          <CardContent>
-            <div className="grid min-h-[280px] grid-cols-2 gap-3 lg:grid-cols-3">
-              {recentCards.slice(0, 3).map((card) => (
-                <CollectionPreviewCard key={card.id} card={card} />
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </Container>
-  );
-}
-
-// ---- Mini TCG card used in "Recently added" ----
-
-function CollectionPreviewCard({ card }: { card: (typeof recentCards)[number] }) {
-  return (
-    <Card className="relative min-w-0 gap-5 overflow-hidden pt-0 shadow-md">
-      {/* Rarity ribbon */}
-      <span
-        className={`absolute -left-8 top-4 z-10 w-28 -rotate-45 py-1 text-center text-xs font-bold text-white shadow ${rarityRibbon[card.rarity]}`}
-      >
-        {card.rarity}
-      </span>
-
-      {/* Colored header bar */}
-      <div className={`flex items-center justify-between gap-1 px-2 py-2 ${card.header}`}>
-        <span className="min-w-0 flex-1 truncate text-center text-xs font-extrabold uppercase tracking-wide text-white [text-shadow:2px_3px_4px_rgba(0,0,0,0.7)]">
-          {card.name}
-        </span>
-        <span className="shrink-0 rounded-full bg-white px-2 py-1 text-xs font-semibold">
-          x{card.qty}
-        </span>
-      </div>
-
-      <CardContent className="space-y-3 p-2">
-        <div className="flex items-start">
-          {/* Swap for <Image /> once you have card art */}
-          <div className="flex aspect-[5/7] flex-1 items-center justify-center rounded-md bg-muted text-sm font-semibold text-muted-foreground">
-            Picture
-          </div>
-        </div>
-
-        <p className="text-sm text-muted-foreground">
-          {card.set} · {card.number}
-        </p>
-
-        <span
-          className={`inline-block rounded-full px-2 py-1 text-xs font-semibold text-white ${card.pill}`}
-        >
-          {card.finish}
-        </span>
-      </CardContent>
-    </Card>
+    </main>
   );
 }
