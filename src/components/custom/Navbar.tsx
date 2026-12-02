@@ -153,7 +153,7 @@ export default function Navbar() {
             align="end"
             sideOffset={8}
             aria-label="Mobile navigation"
-            className="flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-xl p-2 lg:hidden"
+            className="flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-xl bg-white/95 p-2 text-slate-900 shadow-lg ring-1 ring-slate-200 lg:hidden"
           >
             {navLinks.map(({ href, label, icon: Icon }) => {
               const active = isActive(href);
