@@ -29,6 +29,8 @@ import {
   type TcgCard,
 } from "@/lib/tcg-cards";
 import { Tables } from "@/lib/supabase/database.types";
+import Image from "next/image";
+import gengar from "@/images/gengar.png";
 
 type TcgCardFromCollection = Tables<"user_collections"> & {
   cards: Tables<"cards">;
@@ -48,6 +50,7 @@ const TYPES = [
   "Colorless",
   "Fairy",
 ];
+
 const BASE_RARITIES = ["Common", "Uncommon", "Rare", "Rare Holo"];
 const BASE_FINISHES = ["Normal", "Holo", "Reverse Holo"];
 
@@ -87,8 +90,7 @@ function getCardColor(types: string[]) {
 }
 
 export default function CollectionPage() {
-  // The collection lives in page state for now, so it resets on refresh.
-  // TODO: save it to a Supabase table for the logged-in user.
+  // The page loads the saved collection from Supabase.
   const [collection, setCollection] = useState<TcgCard[]>([]);
   const [showAddCards, setShowAddCards] = useState(false);
   const [selected, setSelected] = useState<TcgCard | null>(null);
@@ -103,18 +105,23 @@ export default function CollectionPage() {
 
   useEffect(() => {
     if (!showFilters) return;
+
     function closeOutside(event: MouseEvent) {
       if (
         filtersRef.current &&
         !filtersRef.current.contains(event.target as Node)
-      )
+      ) {
         setShowFilters(false);
+      }
     }
+
     function closeEscape(event: KeyboardEvent) {
       if (event.key === "Escape") setShowFilters(false);
     }
+
     document.addEventListener("mousedown", closeOutside);
     document.addEventListener("keydown", closeEscape);
+
     return () => {
       document.removeEventListener("mousedown", closeOutside);
       document.removeEventListener("keydown", closeEscape);
@@ -127,6 +134,7 @@ export default function CollectionPage() {
 
     const fetchUserCollection = async () => {
       if (cancelled) return;
+
       const { data, error } = await supabase
         .from("user_collections")
         .select("*, cards!inner(*)");
@@ -139,7 +147,6 @@ export default function CollectionPage() {
       const translatedCollection = data.map((c) => {
         const collectionCard = rowToCollectionCard(c.cards);
         collectionCard.qty = c.card_quantity;
-
         return collectionCard;
       });
 
@@ -158,10 +165,12 @@ export default function CollectionPage() {
     BASE_RARITIES,
     collection.map((card) => card.rarity),
   );
+
   const FINISHES = withExtras(
     BASE_FINISHES,
     collection.map((card) => card.finish),
   );
+
   const SETS = ["All", ...new Set(collection.map((card) => card.set))];
 
   const qtyInCollection = (id: string) =>
@@ -171,7 +180,7 @@ export default function CollectionPage() {
   async function addToCollection(card: TcgCard) {
     const supabase = createClient();
 
-    // we need our own id to perform an upsert because we are the owner of the row
+    // We need our own ID to perform an upsert because we own the row.
     const { data: sessionData, error: sessionError } =
       await supabase.auth.getSession();
 
@@ -179,16 +188,18 @@ export default function CollectionPage() {
       console.log(sessionError.message);
       return;
     }
+
     if (!sessionData.session) return;
 
     const userId = sessionData.session.user.id;
 
-    // grab the card if it exists, if it doesn't, then default to the card info we have.
-    // then add 1 to the quantity
+    // Use the existing collection card if we already have a copy.
     const cardInCollection = collection.find((c) => c.id === card.id);
+
     if (cardInCollection) {
       cardInCollection.qty += 1;
     }
+
     const resolvedCard = cardInCollection || card;
 
     await supabase.from("user_collections").upsert({
@@ -217,12 +228,13 @@ export default function CollectionPage() {
       console.log(sessionError.message);
       return;
     }
+
     if (!sessionData.session) return;
 
     const userId = sessionData.session.user.id;
 
     if (qtyInCollection(id) <= 1) {
-      // if we have <=1, delete from the database
+      // Removing the last copy deletes the collection row.
       await supabase
         .from("user_collections")
         .delete()
@@ -231,7 +243,7 @@ export default function CollectionPage() {
 
       setSelected(null);
     } else {
-      // otherwise we need to get the currentQty and remove one (update)
+      // Otherwise, lower the saved quantity by one.
       await supabase
         .from("user_collections")
         .update({
@@ -240,6 +252,7 @@ export default function CollectionPage() {
         .eq("user_id", userId)
         .eq("card_id", id);
     }
+
     setCollection((previous) =>
       previous
         .map((owned) =>
@@ -253,6 +266,7 @@ export default function CollectionPage() {
     const matchesSearch = card.name
       .toLowerCase()
       .includes(search.trim().toLowerCase());
+
     const matchesType =
       selectedType === "All" || card.types.includes(selectedType);
     const matchesFinish =
@@ -260,6 +274,7 @@ export default function CollectionPage() {
     const matchesRarity =
       selectedRarity === "All" || card.rarity === selectedRarity;
     const matchesSet = selectedSet === "All" || card.set === selectedSet;
+
     return (
       matchesSearch &&
       matchesType &&
@@ -268,6 +283,11 @@ export default function CollectionPage() {
       matchesSet
     );
   });
+
+  // Each collection entry is one unique card. Its quantity includes every copy.
+  // Use the full collection so searching doesn't change the header totals.
+  const uniqueCards = collection.length;
+  const totalCopies = collection.reduce((sum, card) => sum + card.qty, 0);
 
   const visibleCards = [...filteredCards].sort((a, b) =>
     sortOrder === "za"
@@ -295,9 +315,38 @@ export default function CollectionPage() {
   return (
     <Container>
       <div className="space-y-8 py-6">
-        <header>
-          <h1 className="text-4xl font-bold sm:text-6xl">My Collection</h1>
-          <p className="mt-2 text-lg text-muted-foreground sm:text-2xl">Browse your Pokemon cards.</p>
+        <header className="flex items-center justify-between gap-4 rounded-2xl border-2 border-[#1B3CBF]/40 bg-white px-5 py-5 shadow-sm sm:px-8">
+          <div className="min-w-0">
+            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+              My Collection
+            </h1>
+
+            <p className="mt-2 text-base text-muted-foreground">
+              <span className="whitespace-nowrap">
+                <strong className="text-[#1B3CBF]">{uniqueCards}</strong>
+                {uniqueCards === 1 ? " unique card" : " unique cards"}
+              </span>
+              <span aria-hidden="true" className="mx-2">·</span>
+              <span className="whitespace-nowrap">
+                <strong className="text-[#1B3CBF]">{totalCopies}</strong>
+                {totalCopies === 1 ? " total copy" : " total copies"}
+              </span>
+            </p>
+          </div>
+
+          {/* A soft circle behind Gengar ties the artwork into the header. */}
+          <div
+            aria-hidden="true"
+            className="relative isolate hidden h-28 w-36 shrink-0 items-center justify-center sm:flex"
+          >
+            <span className="absolute -z-10 size-24 rounded-full bg-violet-100" />
+            <Image
+              src={gengar}
+              alt=""
+              sizes="112px"
+              className="h-28 w-28 object-contain drop-shadow-sm"
+            />
+          </div>
         </header>
 
         <section>
@@ -306,7 +355,7 @@ export default function CollectionPage() {
           <div className="mb-6 flex flex-wrap gap-3 sm:flex-nowrap sm:items-center sm:gap-4">
             <Button
               type="button"
-              className="h-12 flex-1 gap-2 px-5 text-base sm:flex-none"
+              className="h-12 flex-1 gap-2 bg-[#2448D8] px-5 text-base text-white hover:bg-[#1B3CBF] sm:flex-none"
               onClick={() => setShowAddCards(true)}
             >
               <Plus className="size-5" /> Add cards
@@ -317,7 +366,7 @@ export default function CollectionPage() {
               <input
                 type="text"
                 placeholder="Search your collection..."
-                className="w-full rounded-lg border border-border bg-card py-3 pl-12 pr-10 text-lg shadow-sm outline-none focus:ring-2 focus:ring-pink-300"
+                className="w-full rounded-lg border border-border bg-card py-3 pl-12 pr-10 text-lg shadow-sm outline-none focus:ring-2 focus:ring-[#2448D8]/50"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label="Search your collection"
@@ -334,13 +383,18 @@ export default function CollectionPage() {
               )}
             </div>
 
-            <div ref={filtersRef} className="relative flex-1 sm:flex-none sm:shrink-0">
+            <div
+              ref={filtersRef}
+              className="relative flex-1 sm:flex-none sm:shrink-0"
+            >
+                 {/* FIX THIS HERE MATCH IT UP TO COLLECTIONS FLITERS*/}
+                 
               <Button
                 type="button"
                 variant="outline"
                 aria-expanded={showFilters}
                 aria-controls="collection-filters"
-                className="h-12 w-full gap-2 px-5 text-base sm:w-auto"
+                className="h-12 w-full gap-2 border-2 border-[#1B3CBF]/40 px-5 text-base text-[#1B3CBF] hover:bg-[#1B3CBF]/5 hover:text-[#1B3CBF] focus-visible:ring-[#2448D8]/40 sm:w-auto"
                 onClick={() => setShowFilters((previous) => !previous)}
               >
                 <SlidersHorizontal className="size-5" /> Filters
@@ -350,11 +404,13 @@ export default function CollectionPage() {
                   </span>
                 )}
                 <ChevronDown
-                  className={`size-4 transition-transform ${showFilters ? "rotate-180" : ""}`}
+                  className={`size-4 transition-transform ${
+                    showFilters ? "rotate-180" : ""
+                  }`}
                 />
               </Button>
 
-              {/* Phones: dark backdrop behind the filter sheet. Tapping it closes the sheet. */}
+              {/* Phones: tapping the backdrop closes the filter sheet. */}
               {showFilters && (
                 <div
                   className="fixed inset-0 z-40 bg-black/50 sm:hidden"
@@ -362,14 +418,15 @@ export default function CollectionPage() {
                 />
               )}
 
-              {/* Phones: slides up from the bottom. Bigger screens: floating panel under the button */}
+              {/* Phones use a bottom sheet. Larger screens use a floating panel. */}
               {showFilters && (
                 <aside
                   id="collection-filters"
                   aria-label="Collection filters"
-                  className="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:absolute sm:bottom-auto sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[75vh] sm:w-96 sm:max-w-[calc(100vw-2rem)] sm:rounded-xl"
+                  className="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-2xl border-2 border-[#1B3CBF]/30 bg-card p-5 shadow-xl sm:absolute sm:bottom-auto sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[75vh] sm:w-96 sm:max-w-[calc(100vw-2rem)] sm:rounded-xl"
                 >
                   <h2 className="mb-4 text-xl font-semibold">Filter & Sort</h2>
+
                   <div className="mb-5">
                     <p className="mb-3 text-base font-medium">Pokémon Type</p>
                     <div className="flex flex-wrap gap-2">
@@ -377,9 +434,7 @@ export default function CollectionPage() {
                         <Button
                           key={type}
                           type="button"
-                          variant={
-                            selectedType === type ? "default" : "outline"
-                          }
+                          variant={selectedType === type ? "default" : "outline"}
                           aria-pressed={selectedType === type}
                           className="px-3 py-2 text-base"
                           onClick={() => setSelectedType(type)}
@@ -411,6 +466,7 @@ export default function CollectionPage() {
                         ))}
                       </select>
                     </div>
+
                     <div className="space-y-2">
                       <label
                         htmlFor="collection-set"
@@ -431,6 +487,7 @@ export default function CollectionPage() {
                         ))}
                       </select>
                     </div>
+
                     <div className="space-y-2">
                       <label
                         htmlFor="collection-finish"
@@ -451,6 +508,7 @@ export default function CollectionPage() {
                         ))}
                       </select>
                     </div>
+
                     <div className="space-y-2">
                       <label
                         htmlFor="collection-sort"
@@ -469,6 +527,7 @@ export default function CollectionPage() {
                       </select>
                     </div>
                   </div>
+
                   <div className="mt-6 flex gap-3 border-t border-border pt-4">
                     <Button
                       type="button"
@@ -491,7 +550,10 @@ export default function CollectionPage() {
             </div>
           </div>
 
-          <p className="mb-5 text-base text-muted-foreground sm:text-xl">Showing {visibleCards.length} of {collection.length} cards</p>
+          <p className="mb-5 text-base text-muted-foreground sm:text-xl">
+            Showing {visibleCards.length} of {uniqueCards} unique{" "}
+            {uniqueCards === 1 ? "card" : "cards"}
+          </p>
 
           {/* 2 across on phones, up to 4 on big screens so the cards don't get huge */}
           <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
@@ -528,6 +590,7 @@ export default function CollectionPage() {
           onClose={() => setSelected(null)}
         />
       )}
+
       {showAddCards && (
         <AddCardsModal
           qtyInCollection={qtyInCollection}
@@ -558,6 +621,7 @@ function CardDetailsModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -601,11 +665,13 @@ function CardDetailsModal({
             <X />
           </Button>
         </div>
+
         <CardContent className="grid gap-5 sm:grid-cols-[180px_1fr]">
           <CardImage
             card={card}
             className="flex h-56 items-center justify-center rounded-lg bg-muted text-base font-semibold text-muted-foreground"
           />
+
           <div>
             <dl className="space-y-3 text-base">
               {details.map((detail) => (
@@ -618,12 +684,14 @@ function CardDetailsModal({
                 </div>
               ))}
             </dl>
+
             <p className="pt-4 text-base text-muted-foreground">
               Placeholder description. Card text, attacks, and prices will go
               here.
             </p>
           </div>
         </CardContent>
+
         <CardFooter className="flex-wrap justify-between gap-3">
           {/* Change how many copies you own */}
           <div className="flex items-center gap-2">
@@ -644,9 +712,11 @@ function CardDetailsModal({
                 <Minus className="size-4" />
               )}
             </Button>
+
             <span className="min-w-8 text-center text-lg font-semibold">
               {qty}
             </span>
+
             <Button
               type="button"
               variant="outline"
@@ -657,6 +727,7 @@ function CardDetailsModal({
               <Plus className="size-4" />
             </Button>
           </div>
+
           <Button type="button" variant="outline" onClick={onClose}>
             Close
           </Button>
@@ -703,6 +774,7 @@ function AddCardsModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -740,10 +812,12 @@ function AddCardsModal({
       cards.sort((a, b) => {
         const aStarts = a.name.toLowerCase().startsWith(lower);
         const bStarts = b.name.toLowerCase().startsWith(lower);
+
         if (aStarts !== bStarts) return aStarts ? -1 : 1;
 
         const aPromo = isMcDonaldsSet(a.set);
         const bPromo = isMcDonaldsSet(b.set);
+
         if (aPromo !== bPromo) return aPromo ? 1 : -1;
 
         return a.name.localeCompare(b.name) || a.set.localeCompare(b.set);
@@ -758,7 +832,10 @@ function AddCardsModal({
 
   return (
     // Phones: fills the whole screen. Bigger screens: centered window with a backdrop.
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 sm:p-8" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 sm:p-8"
+      onClick={onClose}
+    >
       <Card
         role="dialog"
         aria-modal="true"
@@ -790,8 +867,9 @@ function AddCardsModal({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search every card by name, like Pikachu..."
               aria-label="Search all cards"
-              className="w-full rounded-lg border border-border bg-card py-3 pl-12 pr-10 text-lg shadow-sm outline-none focus:ring-2 focus:ring-pink-300"
+              className="w-full rounded-lg border border-border bg-card py-3 pl-12 pr-10 text-lg shadow-sm outline-none focus:ring-2 focus:ring-[#2448D8]/50"
             />
+
             {query && (
               <button
                 type="button"
