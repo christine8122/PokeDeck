@@ -842,7 +842,7 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
   // Phones pass false because their New deck button lives in the bottom bar.
   const renderDeckPanel = (showNewDeck: boolean) => (
     <>
-      <Card className="shadow-md">
+      <Card className="shadow-md border-2 border-[#1B3CBF]/40">
         <CardContent className="space-y-5">
           {currentDeckId !== null && deck.length === 0 ? (
             <p>Loading...</p>
@@ -994,7 +994,7 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
       </Card>
 
       {/* All saved decks */}
-      <Card className="mt-6 shadow-md">
+      <Card className="mt-6 shadow-md border-2 border-[#1B3CBF]/40">
         <CardContent className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl font-bold">My Decks</h2>
@@ -1094,7 +1094,9 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
                 </button>
               )}
             </div>
+           
 
+            
             <FiltersDropdown
               filters={filters}
               groups={filterGroups}
@@ -1314,14 +1316,14 @@ function FiltersDropdown({
           <Button
             type="button"
             variant="outline"
-            className="flex-1 gap-2 px-5 py-6 text-base sm:flex-none"
+            className="h-12 w-full gap-2 border-2 border-[#1B3CBF]/40 px-5 text-base text-[#1B3CBF] hover:bg-[#1B3CBF]/5 hover:text-[#1B3CBF] focus-visible:ring-[#2448D8]/40 sm:w-auto"
           />
         }
       >
         <SlidersHorizontal className="size-5" />
         Filters
         {activeCount > 0 && (
-          <span className="flex size-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+          <span className="h-12 flex-1 gap-2 border-2 border-[#1B3CBF]/40 px-5 text-base text-[#1B3CBF] hover:bg-[#1B3CBF]/5 hover:text-[#1B3CBF] focus-visible:ring-[#2448D8]/40 sm:flex-none">
             {activeCount}
           </span>
         )}
@@ -1333,7 +1335,7 @@ function FiltersDropdown({
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl p-6"
+        className="max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border-2 border-[#1B3CBF]/30 bg-card p-5 shadow-xl ring-0"
       >
         <h2 className="mb-5 text-xl font-semibold">Filter & Sort</h2>
         <div className="space-y-5">
