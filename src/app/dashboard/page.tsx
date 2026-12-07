@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/card";
 import PokemonCard from "@/components/ui/PokemonCard";
 import { getTypeColor } from "@/components/custom/CardArt";
+import cardpack from "@/images/coolpack2.png";
 import { createClient } from "@/lib/supabase/client";
 import { DeckRow } from "@/lib/supabase/types";
 import {
@@ -28,10 +30,10 @@ import {
 } from "@/lib/tcg-cards";
 
 // How many decks show under Recent Decks
-const RECENT_DECK_COUNT = 5;
+const RECENT_DECK_COUNT = 4;
 
-// How many cards show under Recently added to collection
-const RECENT_CARD_COUNT = 4;
+// How many cards show under Recently added
+const RECENT_CARD_COUNT = 3;
 
 // How many wishlist cards show on the dashboard itself
 const WISHLIST_PREVIEW_COUNT = 4;
@@ -112,7 +114,7 @@ export default function DashboardPage() {
     return () => window.removeEventListener("keydown", handleKey);
   }, [wishlistOpen]);
 
-  // Load your decks, then just the cards the dashboard needs to show
+  // Load your decks and collection, then just the cards the dashboard needs to show
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
@@ -205,7 +207,7 @@ export default function DashboardPage() {
         }
       }
 
-      // ---- Load card details in one query ----
+      // ---- Load card details ----
       // The first card of each recent deck (for its color square) plus every wishlist card
       const neededIds = new Set<string>();
       for (const deck of loadedDecks.slice(0, RECENT_DECK_COUNT)) {
@@ -302,12 +304,10 @@ export default function DashboardPage() {
 
   // ---- Numbers for the stat cards ----
 
-  const publicDecks = decks.filter((deck) => deck.public).length;
-
   const stats = [
-    { value: cardsOwned, label: "Cards owned", ring: "ring-yellow-300" },
-    { value: decks.length, label: "Decks built", ring: "ring-green-300" },
-    { value: publicDecks, label: "Public decks", ring: "ring-pink-300" },
+    { value: cardsOwned, label: "Cards owned", accent: "bg-[#1B3CBF]" },
+    { value: decks.length, label: "Decks built", accent: "bg-[#E6562A]" },
+    { value: wishlist.length, label: "Wishlist items", accent: "bg-[#00D580]" },
   ];
 
   const recentDecks = decks.slice(0, RECENT_DECK_COUNT);
@@ -332,7 +332,7 @@ export default function DashboardPage() {
           label={`Open ${item.deckName} in the builder`}
           onOpen={() => router.push(`/builder/${item.deckId}`)}
         />
-        <p className="truncate text-sm text-muted-foreground sm:text-base">
+        <p className="truncate text-sm text-muted-foreground">
           <span className="font-semibold text-foreground">Need {item.missing}</span> for{" "}
           {item.deckName}
         </p>
@@ -348,142 +348,187 @@ export default function DashboardPage() {
   return (
     <Container>
       {/* Heading */}
-      <header className="mb-8">
-        <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl">Welcome Back</h1>
-        <p className="mt-2 text-lg text-muted-foreground sm:text-2xl">
-          Here&apos;s where your collection and decks stand.
+      <header className="relative mb-6 overflow-hidden rounded-2xl bg-[#2448d8] px-5 py-6 text-white sm:py-8 sm:pr-56 sm:pl-8">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+          Welcome back, trainer.
+        </h1>
+
+        <p className="mt-2 text-white/90">
+          Pick up your next deck or see what&apos;s in your binder.
         </p>
+
+        <Link
+          href="/builder"
+          className={buttonVariants({
+            className: "mt-5 h-10 gap-2 px-4 font-bold",
+          })}
+        >
+          <span aria-hidden="true">+</span>
+          New Deck
+        </Link>
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-8 hidden items-center justify-center sm:flex lg:right-16"
+        >
+          <div className="absolute h-40 w-44 bg-[radial-gradient(ellipse_at_center,rgba(147,197,253,0.45),transparent_72%)]" />
+          <Image
+            src={cardpack}
+            alt=""
+            sizes="176px"
+            className="relative h-40 w-44 rotate-6 object-contain drop-shadow-xl"
+          />
+        </div>
       </header>
 
       {/* Stat cards */}
-      <section className="mb-8 grid gap-6 sm:grid-cols-3">
+      <section className="mb-6 grid grid-cols-3 gap-2 sm:gap-4">
         {stats.map((stat) => (
-          <Card key={stat.label} className={`ring-2 shadow-sm ${stat.ring}`}>
-            <CardContent>
-              <p className="text-5xl font-extrabold">{stat.value}</p>
-              <p className="mt-1 text-2xl text-muted-foreground">{stat.label}</p>
-            </CardContent>
-          </Card>
+          <div
+            key={stat.label}
+            className="flex min-w-0 items-center gap-2 rounded-xl sm:gap-3 border border-border bg-card px-2 py-3 sm:px-3"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-13 w-1.5 shrink-0 rounded-full ${stat.accent}`}
+            />
+            <div>
+              <p className="text-3xl leading-none font-extrabold">{stat.value}</p>
+              <p className="mt-1 text-xs leading-tight text-muted-foreground sm:text-sm">
+                {stat.label}
+              </p>
+            </div>
+          </div>
         ))}
       </section>
 
-      {/* Recent decks */}
-      <Card className="mb-8 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-3xl font-bold">Recent Decks</CardTitle>
-          <CardAction>
-            <Link
-              href="/builder"
-              className={buttonVariants({ variant: "link", size: "default" })}
-            >
-              <span className="text-lg">Open builder</span>
-              <ChevronRight className="h-6 w-6" />
-            </Link>
-          </CardAction>
-        </CardHeader>
-
-        <CardContent>
-          {recentDecks.length === 0 && (
-            <p className="py-6 text-center text-lg text-muted-foreground">
-              You haven&apos;t saved any decks yet.{" "}
-              <Link href="/builder" className="font-semibold text-foreground underline">
-                Build your first one
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Recent decks */}
+        <Card className="min-w-0 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-xl font-bold">Recent Decks</CardTitle>
+            <CardAction>
+              <Link
+                href="/builder"
+                className={buttonVariants({ variant: "link", size: "default" })}
+              >
+                <span>View Builder</span>
+                <ChevronRight className="size-4" />
               </Link>
-              .
-            </p>
-          )}
+            </CardAction>
+          </CardHeader>
 
-          <ul className="divide-y divide-border">
-            {recentDecks.map((deck) => {
-              // The deck's color comes from its first card's type
-              const firstCard = cardsById.get(deck.cards[0]);
-              const color = getTypeColor(firstCard?.types[0]);
+          <CardContent>
+            {recentDecks.length === 0 && (
+              <p className="py-6 text-center text-base text-muted-foreground">
+                You haven&apos;t saved any decks yet.{" "}
+                <Link href="/builder" className="font-semibold text-foreground underline">
+                  Build your first one
+                </Link>
+                .
+              </p>
+            )}
 
-              return (
-                <li key={deck.id}>
-                  <Link
-                    href={`/builder/${deck.id}`}
-                    className="flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-muted"
-                  >
-                    <span className={`size-12 shrink-0 rounded-lg sm:size-16 ${color}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xl sm:text-2xl">{deck.name || "Untitled Deck"}</p>
-                      <p className="text-base text-muted-foreground sm:text-lg">
-                        {deck.cards.length} / 60 cards
-                      </p>
-                    </div>
+            <ul className="space-y-2.5">
+              {recentDecks.map((deck) => {
+                // The deck's color comes from its first card's type
+                const firstCard = cardsById.get(deck.cards[0]);
+                const color = getTypeColor(firstCard?.types[0]);
 
-                    {/* Public or private badge */}
-                    {deck.public && (
-                      <span className="hidden items-center gap-1 rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800 sm:inline-flex">
-                        <Globe className="size-3" />
-                        Public
-                      </span>
-                    )}
-                    {!deck.public && (
-                      <span className="hidden items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground sm:inline-flex">
-                        <Lock className="size-3" />
-                        Private
-                      </span>
-                    )}
+                return (
+                  <li key={deck.id}>
+                    <Link
+                      href={`/builder/${deck.id}`}
+                      className="flex items-center gap-3 rounded-lg border border-border bg-background p-2.5 transition-colors hover:border-primary/50"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`size-12 shrink-0 rounded-md ${color}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-base font-extrabold">
+                          {deck.name || "Untitled Deck"}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {deck.cards.length} / 60 cards
+                        </p>
+                      </div>
 
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </CardContent>
-      </Card>
+                      {/* Public or private badge */}
+                      {deck.public && (
+                        <span className="hidden items-center gap-1 rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-800 sm:inline-flex">
+                          <Globe className="size-3" />
+                          Public
+                        </span>
+                      )}
+                      {!deck.public && (
+                        <span className="hidden items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground sm:inline-flex">
+                          <Lock className="size-3" />
+                          Private
+                        </span>
+                      )}
 
-      {/* Recently added to collection */}
-      <Card className="shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-3xl font-bold">Recently added to collection</CardTitle>
-          <CardAction>
-            <Link
-              href="/collection"
-              className={buttonVariants({ variant: "link", size: "default" })}
-            >
-              <span className="text-lg">View collection</span>
-              <ChevronRight className="h-6 w-6" />
-            </Link>
-          </CardAction>
-        </CardHeader>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-primary"
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </CardContent>
+        </Card>
 
-        <CardContent>
-          {recentCollection.length === 0 && (
-            <p className="py-6 text-center text-lg text-muted-foreground">
-              Your collection is empty.{" "}
-              <Link href="/collection" className="font-semibold text-foreground underline">
-                Add your first cards
+        {/* Recently added */}
+        <Card className="min-w-0 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-xl font-bold">Recently added</CardTitle>
+            <CardAction>
+              <Link
+                href="/collection"
+                className={buttonVariants({ variant: "link", size: "default" })}
+              >
+                <span>View Collection</span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-primary"
+                />
               </Link>
-              .
-            </p>
-          )}
+            </CardAction>
+          </CardHeader>
 
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-            {recentCollection.map(({ card, qty }) => (
-              <PokemonCard
-                key={card.id}
-                card={card}
-                // Same as the collection page: only show the badge at 2 or more
-                copies={qty > 1 ? qty : 0}
-                label={`View ${card.name} in your collection`}
-                onOpen={() => router.push("/collection")}
-              />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+          <CardContent>
+            {recentCollection.length === 0 && (
+              <p className="py-6 text-center text-base text-muted-foreground">
+                Your collection is empty.{" "}
+                <Link href="/collection" className="font-semibold text-foreground underline">
+                  Add your first cards
+                </Link>
+                .
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              {recentCollection.map(({ card, qty }) => (
+                <PokemonCard
+                  key={card.id}
+                  card={card}
+                  // Same as the collection page: only show the badge at 2 or more
+                  copies={qty > 1 ? qty : 0}
+                  label={`View ${card.name} in your collection`}
+                  onOpen={() => router.push("/collection")}
+                />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Wishlist */}
-      <Card className="mt-8 shadow-sm">
+      <Card className="mt-4 shadow-sm">
         <CardHeader>
-          <CardTitle className="text-3xl font-bold">Wishlist</CardTitle>
-          <p className="text-base text-muted-foreground sm:text-lg">
-            
-          </p>
+          <CardTitle className="text-xl font-bold">Wishlist</CardTitle>
           {wishlist.length > WISHLIST_PREVIEW_COUNT && (
             <CardAction>
               <button
@@ -491,8 +536,11 @@ export default function DashboardPage() {
                 onClick={openWishlist}
                 className={buttonVariants({ variant: "link", size: "default" })}
               >
-                <span className="text-lg">View all {wishlist.length}</span>
-                <ChevronRight className="h-6 w-6" />
+                <span>View all {wishlist.length}</span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-primary"
+                />
               </button>
             </CardAction>
           )}
@@ -500,7 +548,7 @@ export default function DashboardPage() {
 
         <CardContent>
           {wishlist.length === 0 && (
-            <p className="py-6 text-center text-lg text-muted-foreground">{wishlistEmptyText}</p>
+            <p className="py-6 text-center text-base text-muted-foreground">{wishlistEmptyText}</p>
           )}
 
           <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">

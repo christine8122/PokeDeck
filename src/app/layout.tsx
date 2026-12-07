@@ -23,6 +23,9 @@ export default async function RootLayout({
       <body className="min-h-screen bg-background text-foreground antialiased">
         <Navbar />
         <Container>{children}</Container>
+        <footer className="mt-8 bg-white py-4 text-center text-sm text-gray-600">
+  © {new Date().getFullYear()} PokeDecks
+      </footer>
       </body>
     </html>
   );

@@ -16,12 +16,7 @@ import {
 
 import Container from "@/components/custom/Container";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardTitle } from "@/components/ui/card";
 import PokemonCard from "@/components/ui/PokemonCard";
 import { createClient } from "@/lib/supabase/client";
 import { CardImage, getTypeColor } from "@/components/custom/CardArt";
@@ -43,8 +38,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { notFound, useRouter } from "next/navigation";
-import { DeckRow } from "@/lib/supabase/types";
+import { Tables } from "@/lib/supabase/database.types";
+
+import { CopyDeckLinkButton } from "./copy-link";
+import { Input } from "@/components/ui/input";
 
 // ---- Supabase settings ----
 
@@ -71,6 +74,12 @@ type TcgCard = {
   owned: boolean;
 };
 
+// Cards that have already finised downloading
+let cachedCards: TcgCard[] | null = null;
+
+// A card download that is currently in progress
+let cardsPromise: Promise<TcgCard[]> | null = null;
+
 // Convert a Supabase row into the shape the page uses
 function rowToCard(row: CardRow): TcgCard {
   return {
@@ -88,30 +97,76 @@ function rowToCard(row: CardRow): TcgCard {
   };
 }
 
-function deckRowToCardList(cards: TcgCard[], row: DeckRow): DeckEntry[] {
-  return row.cards
-    .flatMap((c) => {
-      const resolved = cards!.findLast((tc) => tc.id === c);
-      if (resolved === undefined) {
-        return [];
+async function getCachedCards(): Promise<TcgCard[]> {
+  // 1. If the cards are already downloaded, reuse them
+  if (cachedCards !== null) {
+    console.log("Using cached cards");
+    return cachedCards;
+  }
+
+  // 2. If no download is running, start over
+  if (cardsPromise === null) {
+    cardsPromise = (async () => {
+      const supabase = createClient();
+      const rows: CardRow[] = [];
+
+      console.log("Fetching cards from Supabase");
+
+      while (true) {
+        const { data, error } = await supabase
+          .from(CARDS_TABLE)
+          .select(CARD_COLUMNS)
+          .order("id")
+          .range(rows.length, rows.length + BATCH_SIZE - 1);
+
+        if (error) {
+          throw new Error(error.message);
+        }
+        rows.push(...((data ?? []) as CardRow[]));
+
+        if (!data || data.length < BATCH_SIZE) {
+          break;
+        }
       }
 
-      return resolved;
-    })
-    .reduce<DeckEntry[]>((acc, curr) => {
-      // if we find our current card in the accumulated deck, increase qty, otherwise push to array
-      let currentCardEntry = acc.find((e) => e.card.id === curr.id);
-      if (currentCardEntry !== undefined) {
-        currentCardEntry.qty += 1;
-      } else {
-        acc.push({
-          card: curr,
-          qty: 1,
-        });
-      }
+      const convertedCards = rows.map(rowToCard);
 
-      return acc;
-    }, []);
+      cachedCards = convertedCards;
+
+      console.log(`Cached ${convertedCards.length} cards`);
+
+      return convertedCards;
+    })();
+  }
+
+  // 3. wait for the existing download
+  try {
+    return await cardsPromise;
+  } finally {
+    cardsPromise = null;
+  }
+}
+
+function deckRowToCardList(
+  cardMap: Map<string, TcgCard>,
+  row: Tables<"user_decks">,
+): DeckEntry[] {
+  const entries: DeckEntry[] = [];
+
+  for (const cardId of row.cards) {
+    const resolved = cardMap.get(cardId);
+
+    if (!resolved) continue;
+
+    const existingEntry = entries.find((entry) => entry.card.id === cardId);
+
+    if (existingEntry) {
+      existingEntry.qty += 1;
+    } else {
+      entries.push({ card: resolved, qty: 1 });
+    }
+  }
+  return entries;
 }
 
 // Trainer and Energy cards have no Pokémon type
@@ -191,7 +246,7 @@ type SavedDeck = {
   public: boolean;
 };
 
-const NEW_DECK_NAME = "New Deck";
+const NEW_DECK_NAME = "Type a deck name...";
 
 const countCards = (entries: DeckEntry[]) =>
   entries.reduce((sum, entry) => sum + entry.qty, 0);
@@ -206,7 +261,11 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
   const parsedDeckId = deckId ? parseInt(deckId) || null : null;
 
   const [cards, setCards] = useState<TcgCard[] | null>(null);
+  const [ownedCards, setOwnedCards] = useState<Map<string, number>>(
+    () => new Map(),
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [deckNotFound, setDeckNotFound] = useState<boolean>(false);
   const [page, setPage] = useState(1);
   const gridTopRef = useRef<HTMLDivElement>(null);
 
@@ -227,39 +286,54 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
 
   const [loadedSoFar, setLoadedSoFar] = useState(0);
 
+  // Phones only: the deck slides up from the bottom when this is true
+  const [deckOpen, setDeckOpen] = useState(false);
+
+  // While the deck sheet is open, stop the page behind it from scrolling
+  useEffect(() => {
+    if (!deckOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [deckOpen]);
+
+  // Escape closes the deck sheet (unless a card's details are open on top of it)
+  useEffect(() => {
+    if (!deckOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !selected) setDeckOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deckOpen, selected]);
+
+  if (deckNotFound) {
+    router.push("/builder");
+  }
+
   // Load every card from Supabase, 1000 at a time, when the page opens
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
 
     async function loadAllCards() {
-      const rows: CardRow[] = [];
+      try {
+        setLoadError(null);
 
-      while (true) {
-        const { data, error } = await supabase
-          .from(CARDS_TABLE)
-          .select(CARD_COLUMNS)
-          // Sort by id (unique) so batches never skip or repeat a card
-          .order("id")
-          .range(rows.length, rows.length + BATCH_SIZE - 1);
+        const loadedCards = await getCachedCards();
 
+        // only update react if this effect is still active
         if (cancelled) return;
 
-        if (error) {
-          setLoadError(error.message);
-          return;
-        }
-
-        rows.push(...((data ?? []) as CardRow[]));
-        setLoadedSoFar(rows.length);
-
-        // A batch smaller than BATCH_SIZE means we reached the end
-        if (!data || data.length < BATCH_SIZE) break;
+        setCards(loadedCards);
+        setLoadedSoFar(loadedCards.length);
+      } catch (error) {
+        setLoadError(
+          error instanceof Error ? error.message : "Couldn't load cards",
+        );
       }
-
-      setCards(rows.map(rowToCard));
     }
-
     loadAllCards();
 
     return () => {
@@ -267,86 +341,171 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
     };
   }, []);
 
+  // keep full list of cards
+  const allCards = useMemo(() => cards ?? [], [cards]);
+  // create one Map so saved decks can look up cards quickly
+  const cardMap = useMemo(
+    () => new Map(allCards.map((card) => [card.id, card])),
+    [allCards],
+  );
+
   // Fetch the deck information *after* the cards are fetched. Technically, we could do this before, but that
   // would require rewriting the logic for loading everything, which i do not want to do.
+
+  // Fetch the selected deck when its ID changes
   useEffect(() => {
-    if (cards) {
-      const supabase = createClient();
-      let cancelled = false;
+    if (!cards || currentDeckId === null) return;
 
-      async function fetchDeckInfo() {
-        if (currentDeckId !== null) {
-          const { data, error } = await supabase
-            .from("user_decks")
-            .select("*")
-            .eq("id", currentDeckId)
-            .limit(1)
-            .maybeSingle();
+    const supabase = createClient();
+    let cancelled = false;
 
-          if (cancelled) return;
+    async function fetchDeckInfo() {
+      if (currentDeckId === null) return;
 
-          if (error) {
-            setLoadError(error.message);
-            return;
-          }
+      const { data, error } = await supabase
+        .from("user_decks")
+        .select("*")
+        .eq("id", currentDeckId)
+        .limit(1)
+        .maybeSingle();
 
-          if (data === null) {
-            console.log("no data?");
-            notFound();
-            return;
-          }
+      if (cancelled) return;
 
-          const deckCards = deckRowToCardList(cards!, data);
+      console.log("Shared deck lookup", {
+        deckId: currentDeckId,
+        foundDeck: data != null,
+        error: error?.message,
+      });
 
-          setDeck(deckCards);
-          setDeckName(data.name!);
-          setIsPublic(data.public ?? false);
-        }
+      if (error) {
+        setLoadError(error.message);
+        return;
       }
 
-      async function fetchUserDecks() {
-        const { data: sessionData, error: sessionError } =
-          await supabase.auth.getSession();
-        if (sessionError) {
-          console.log(sessionError.message);
-          return;
-        } else if (sessionData["session"] === null) {
-          return;
-        }
-        const userId = sessionData["session"].user.id;
-
-        const { data, error } = await supabase
-          .from("user_decks")
-          .select("*")
-          .eq("owner_id", userId);
-
-        if (error) {
-          console.log(error.message);
-          return;
-        } else if (data === null) {
-          return;
-        }
-
-        const userDecks: SavedDeck[] = data.map((d) => ({
-          id: d.id,
-          name: d.name!,
-          entries: deckRowToCardList(cards!, d),
-          public: d.public ?? false,
-        }));
-
-        setSavedDecks(userDecks);
+      if (data === null) {
+        // has to be a state for react because the error boundary of useEffect won't propagate
+        setDeckNotFound(true);
+        return;
       }
 
-      fetchDeckInfo();
-      fetchUserDecks();
+      const deckCards = deckRowToCardList(cardMap, data);
 
-      return () => {
-        cancelled = true;
-      };
+      setDeck(deckCards);
+      setDeckName(data.name!);
+      setIsPublic(data.public ?? false);
     }
-  }, [cards]);
 
-  const allCards = useMemo(() => cards ?? [], [cards]);
+    fetchDeckInfo();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cards, cardMap, currentDeckId]);
+
+  // Fetch the user's saved decks only when the card catalog loads
+  useEffect(() => {
+    if (!cards) return;
+
+    const supabase = createClient();
+    let cancelled = false;
+
+    async function fetchUserDecks() {
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (cancelled) return;
+
+      if (sessionError) {
+        console.log(sessionError.message);
+        return;
+      }
+
+      if (!sessionData.session) return;
+
+      const userId = sessionData.session.user.id;
+
+      const { data, error } = await supabase
+        .from("user_decks")
+        .select("*")
+        .eq("owner_id", userId);
+
+      if (cancelled) return;
+
+      if (error) {
+        console.log(error.message);
+        return;
+      }
+
+      if (!data) return;
+
+      const userDecks: SavedDeck[] = data.map((d) => ({
+        id: d.id,
+        name: d.name!,
+        entries: deckRowToCardList(cardMap, d),
+        public: d.public ?? false,
+      }));
+
+      setSavedDecks(userDecks);
+    }
+
+    fetchUserDecks();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cards, cardMap]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    let cancelled = false;
+
+    async function fetchOwnedCards() {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (cancelled) return;
+
+      if (userError) {
+        console.error("Couldn't get user:", userError.message);
+        return;
+      }
+
+      if (!user) {
+        setOwnedCards(new Map());
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("user_collections")
+        .select("card_id, card_quantity")
+        .eq("user_id", user.id);
+
+      if (cancelled) return;
+
+      if (error) {
+        console.error("Couldn't load collection:", error.message);
+        return;
+      }
+
+      const collectionMap = new Map<string, number>();
+
+      for (const row of data ?? []) {
+        if (row.card_id === null) continue;
+
+        collectionMap.set(row.card_id, Number(row.card_quantity ?? 0));
+      }
+
+      setOwnedCards(collectionMap);
+    }
+
+    fetchOwnedCards();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Build the filter chips from the real data
   const filterGroups: FilterGroup[] = useMemo(
@@ -382,9 +541,11 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
 
   const totalCards = deck.reduce((sum, entry) => sum + entry.qty, 0);
 
-  const ownedInDeck = deck
-    .filter((entry) => entry.card.owned)
-    .reduce((sum, entry) => sum + entry.qty, 0);
+  const ownedInDeck = deck.reduce((sum, entry) => {
+    const quantityOwned = ownedCards.get(entry.card.id) ?? 0;
+
+    return sum + Math.min(entry.qty, quantityOwned);
+  }, 0);
 
   // Any filter change also sends the grid back to page 1
   function changeFilters(update: (prev: Filters) => Filters) {
@@ -423,7 +584,9 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
       if (!matchesAny(filters.set, [card.set])) return false;
       if (!matchesAny(filters.finish, card.finishes)) return false;
 
-      if (filters.ownedOnly && !card.owned) return false;
+      if (filters.ownedOnly && (ownedCards.get(card.id) ?? 0) <= 0) {
+        return false;
+      }
 
       return true;
     });
@@ -463,7 +626,7 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
         a.number.localeCompare(b.number, undefined, { numeric: true })
       );
     });
-  }, [allCards, filters]);
+  }, [allCards, filters, ownedCards]);
 
   // Only render one page of cards at a time so we don't fetch every image at once
   const totalPages = Math.max(1, Math.ceil(visibleCards.length / PAGE_SIZE));
@@ -523,76 +686,73 @@ export default function BuilderPage(props: PageProps<"/builder/[[...id]]">) {
   // ---- Saving and switching decks ----
 
   // Save the open deck: update it if it was saved before, otherwise add it to My decks
-async function saveDeck() {
-  if (isSaving) return;
+  async function saveDeck() {
+    if (isSaving) return;
 
-  setIsSaving(true);
+    setIsSaving(true);
 
-  try {
-    const supabase = createClient();
-    const name = deckName.trim() || "Untitled Deck";
-    const entries = deck.map((entry) => ({ ...entry }));
+    try {
+      const supabase = createClient();
+      const name = deckName.trim() || "Untitled Deck";
+      const entries = deck.map((entry) => ({ ...entry }));
 
-    const cards: string[] = entries.flatMap<string>((en) =>
-      Array(en.qty).fill(en.card.id)
-    );
-
-    if (currentDeckId !== null) {
-      const { error } = await supabase
-        .from("user_decks")
-        .update({
-          cards: cards,
-          name: name,
-          public: isPublic,
-        })
-        .eq("id", currentDeckId);
-
-      if (error) throw error;
-
-      setSavedDecks((prev) =>
-        prev.map((saved) =>
-          saved.id === currentDeckId
-            ? { ...saved, name, entries, public: isPublic }
-            : saved
-        )
+      const cards: string[] = entries.flatMap<string>((en) =>
+        Array(en.qty).fill(en.card.id),
       );
-    } else {
-      const { data, error } = await supabase
-        .from("user_decks")
-        .insert({
-          name: name,
-          cards: cards,
-          public: isPublic,
-        })
-        .select()
-        .single();
 
-      if (error) throw error;
+      if (currentDeckId !== null) {
+        const { error } = await supabase
+          .from("user_decks")
+          .update({
+            cards: cards,
+            name: name,
+            public: isPublic,
+          })
+          .eq("id", currentDeckId);
 
-      setSavedDecks((prev) => [
-        ...prev,
-        {
-          id: data.id,
-          name: name,
-          entries: entries,
-          public: isPublic,
-        },
-      ]);
+        if (error) throw error;
 
-      setCurrentDeckId(data.id);
-      router.push(`/builder/${data.id}`);
+        setSavedDecks((prev) =>
+          prev.map((saved) =>
+            saved.id === currentDeckId
+              ? { ...saved, name, entries, public: isPublic }
+              : saved,
+          ),
+        );
+      } else {
+        const { data, error } = await supabase
+          .from("user_decks")
+          .insert({
+            name: name,
+            cards: cards,
+            public: isPublic,
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+        if (!data) throw new Error("Supabase didn't return the new deck");
+
+        // The page stays mounted when the URL changes, so update it directly:
+        // this deck now exists, so the next save updates it instead of making a copy
+        setCurrentDeckId(data.id);
+        setSavedDecks((prev) => [
+          ...prev,
+          { id: data.id, name, entries, public: isPublic },
+        ]);
+        router.replace(`/builder/${data.id}`);
+      }
+
+      setDeckName(name);
+      setIsDirty(false);
+      setJustSaved(true);
+    } catch (error) {
+      console.error("Error saving deck:", error);
+      window.alert("Couldn't save the deck. Please try again.");
+    } finally {
+      setIsSaving(false);
     }
-
-    setDeckName(name);
-    setIsDirty(false);
-    setJustSaved(true);
-  } catch (error) {
-    console.error("Error saving deck:", error);
-    window.alert("Couldn't save the deck. Please try again.");
-  } finally {
-    setIsSaving(false);
   }
-}
 
   // Ask before throwing away unsaved changes. Returns true if it's okay to continue.
   function okToLeaveDeck() {
@@ -611,9 +771,15 @@ async function saveDeck() {
     setDeck(saved.entries.map((entry) => ({ ...entry })));
     setIsDirty(false);
     setJustSaved(false);
+
+    // Keep the URL in sync so it always matches the deck on screen
+    router.push(`/builder/${saved.id}`);
   }
 
-  function resetDeck(){
+  // Reset the page to a fresh, empty deck.
+  // Changing the URL alone doesn't do it: Next.js keeps this page mounted, and
+  // going to /builder when you're already on /builder does nothing at all.
+  function resetDeck() {
     setCurrentDeckId(null);
     setDeckName(NEW_DECK_NAME);
     setIsPublic(false);
@@ -621,10 +787,6 @@ async function saveDeck() {
     setSelected(null);
     setIsDirty(false);
     setJustSaved(false);
-  }
-
-  async function clearToNewDeck() {
-    await router.push("/builder");
   }
 
   function startNewDeck() {
@@ -635,10 +797,13 @@ async function saveDeck() {
   }
 
   async function deleteDeck() {
-    const supabase = createClient();
-    if (!currentDeckId) return;
-    if (!window.confirm(`Delete "${deckName}"? This can't be undone.`)) return;
+    if (currentDeckId === null) return;
 
+    if (!window.confirm(`Delete "${deckName}"? This can't be undone.`)) {
+      return;
+    }
+
+    const supabase = createClient();
     const deckIdToDelete = currentDeckId;
 
     const { error } = await supabase
@@ -650,23 +815,18 @@ async function saveDeck() {
       console.log(error.message);
       window.alert("Couldn't delete the deck. Please try again.");
       return;
-  }
+    }
 
-  // Remove the deleted deck from My Decks
+    // Take it out of My Decks and go back to a fresh deck
     setSavedDecks((prev) =>
-      prev.filter((saved) => saved.id !== deckIdToDelete));
-
-    // Reset the editor
-    setCurrentDeckId(null);
-    setDeckName(NEW_DECK_NAME);
-    setIsPublic(false);
-    setDeck([]);
-    setSelected(null);
-    setIsDirty(false);
-    setJustSaved(false);
-
+      prev.filter((saved) => saved.id !== deckIdToDelete),
+    );
+    resetDeck();
     router.push("/builder");
   }
+
+  // The saved version of the open deck (used by the Copy link button)
+  const savedDeck = savedDecks.find((saved) => saved.id === currentDeckId);
 
   // Little status line under the Save button
   const saveStatus = justSaved
@@ -677,25 +837,32 @@ async function saveDeck() {
         ? "Not saved yet"
         : null;
 
-  return (
-    <Container>
-      <div className="grid gap-8 lg:grid-cols-[300px_1fr]">
-        {/* Left side: Deck list */}
-        <aside className="lg:sticky lg:top-6 lg:self-start">
-          <Card className="shadow-md">
-            <CardContent className="space-y-5">
-              <input
+  // The deck editor and saved decks. Shown in the sidebar on desktop and in a
+  // slide-up sheet on phones, so it's written once here and used in both spots.
+  // Phones pass false because their New deck button lives in the bottom bar.
+  const renderDeckPanel = (showNewDeck: boolean) => (
+    <>
+      <Card className="shadow-md border-2 border-[#1B3CBF]/40">
+        <CardContent className="space-y-5">
+          {currentDeckId !== null && deck.length === 0 ? (
+            <p>Loading...</p>
+          ) : (
+            <>
+              <Input
                 value={deckName}
                 onChange={(e) => {
                   setDeckName(e.target.value);
                   markChanged();
                 }}
                 aria-label="Deck name"
-                className="w-full rounded-md bg-transparent text-2xl font-extrabold outline-none focus:ring-2 focus:ring-pink-300"
+                className="w-full rounded-md bg-transparent text-2xl! font-extrabold focus:ring-2 focus:ring-pink-300"
               />
 
               <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-                <span id="deck-visibility-label" className="text-base font-semibold">
+                <span
+                  id="deck-visibility-label"
+                  className="text-base font-semibold"
+                >
                   Public deck
                 </span>
 
@@ -718,13 +885,21 @@ async function saveDeck() {
                     }`}
                   />
                 </button>
+
+                {/* Share link, once the deck is saved and public */}
+                {savedDeck?.public && isPublic && (
+                  <CopyDeckLinkButton
+                    key={savedDeck.id}
+                    shareUrl={"/builder/" + savedDeck.id}
+                  />
+                )}
               </div>
 
               <p className="text-sm text-muted-foreground">
                 {isPublic
                   ? "Public — other users can view this deck."
-                  : "Private — only you can view this deck."}
-                {" "}Click Save to keep changes.
+                  : "Private — only you can view this deck."}{" "}
+                Click Save to keep changes.
               </p>
 
               <DeckProgress total={totalCards} />
@@ -757,7 +932,7 @@ async function saveDeck() {
                         type="button"
                         onClick={() => removeOne(card.id)}
                         aria-label={`Remove one ${card.name}`}
-                        className="text-muted-foreground hover:text-destructive"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive"
                       >
                         <X className="size-5" />
                       </button>
@@ -774,27 +949,27 @@ async function saveDeck() {
 
               {/* Save (and delete, once it's been saved) */}
               <div className="flex gap-2">
-              <Button
-                className="flex-1 py-6 text-base"
-                onClick={saveDeck}
-                disabled={
-                isSaving ||
-                deck.length === 0 ||
-                (currentDeckId !== null && !isDirty)
-              } 
-              >
-              {isSaving ? (
-                <>
-                <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                Saving...
-                </>
-                ) : (
-                <>
-                <Save className="size-5" />
-                {currentDeckId ? "Save changes" : "Save deck"}
-                 </>
-               )}
-             </Button>
+                <Button
+                  className="flex-1 py-6 text-base"
+                  onClick={saveDeck}
+                  disabled={
+                    isSaving ||
+                    deck.length === 0 ||
+                    (currentDeckId !== null && !isDirty)
+                  }
+                >
+                  {isSaving ? (
+                    <>
+                      <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="size-5" />
+                      {currentDeckId ? "Save changes" : "Save deck"}
+                    </>
+                  )}
+                </Button>
 
                 {currentDeckId && (
                   <Button
@@ -813,70 +988,83 @@ async function saveDeck() {
                   {saveStatus}
                 </p>
               )}
-            </CardContent>
-          </Card>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
-          {/* All saved decks */}
-          <Card className="mt-6 shadow-md">
-            <CardContent className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold">My Decks</h2>
-                <Button variant="outline" size="sm" onClick={startNewDeck}>
-                  <Plus className="size-4" />
-                  New deck
-                </Button>
-              </div>
+      {/* All saved decks */}
+      <Card className="mt-6 shadow-md border-2 border-[#1B3CBF]/40">
+        <CardContent className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">My Decks</h2>
+            {showNewDeck && (
+              <Button variant="outline" size="sm" onClick={startNewDeck}>
+                <Plus className="size-4" />
+                New deck
+              </Button>
+            )}
+          </div>
 
-              {savedDecks.length === 0 ? (
-                <p className="py-2 text-sm text-muted-foreground">
-                  Decks you save will show up here.
-                </p>
-              ) : (
-                <ul className="space-y-1">
-                  {savedDecks.map((saved) => {
-                    const isOpen = saved.id === currentDeckId;
-                    const firstCard = saved.entries[0]?.card;
+          {savedDecks.length === 0 ? (
+            <p className="py-2 text-sm text-muted-foreground">
+              Decks you save will show up here.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {savedDecks.map((saved) => {
+                const isOpen = saved.id === currentDeckId;
+                const firstCard = saved.entries[0]?.card;
 
-                    return (
-                      <li key={saved.id}>
-                        <button
-                          type="button"
-                          onClick={() => openDeck(saved)}
-                          aria-current={isOpen ? "true" : undefined}
-                          className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
-                            isOpen
-                              ? "bg-muted ring-1 ring-foreground/15"
-                              : "hover:bg-muted"
-                          }`}
-                        >
+                return (
+                  <li key={saved.id}>
+                    <button
+                      type="button"
+                      onClick={() => openDeck(saved)}
+                      aria-current={isOpen ? "true" : undefined}
+                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
+                        isOpen
+                          ? "bg-muted ring-1 ring-foreground/15"
+                          : "hover:bg-muted"
+                      }`}
+                    >
+                      <span
+                        className={`size-4 shrink-0 rounded-full ${getCardColor(
+                          firstCard ? primaryType(firstCard) : undefined,
+                        )}`}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-semibold">
+                        {saved.name}
+                        {isOpen && isDirty && (
                           <span
-                            className={`size-4 shrink-0 rounded-full ${getCardColor(
-                              firstCard ? primaryType(firstCard) : undefined,
-                            )}`}
-                          />
-                          <span className="min-w-0 flex-1 truncate font-semibold">
-                            {saved.name}
-                            {isOpen && isDirty && (
-                              <span
-                                className="text-pink-500"
-                                title="Unsaved changes"
-                              >
-                                {" "}
-                                •
-                              </span>
-                            )}
+                            className="text-pink-500"
+                            title="Unsaved changes"
+                          >
+                            {" "}
+                            •
                           </span>
-                          <span className="shrink-0 text-sm text-muted-foreground">
-                            {countCards(saved.entries)} cards
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-sm text-muted-foreground">
+                        {countCards(saved.entries)} cards
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
+
+  return (
+    <Container>
+      <div className="grid gap-8 pb-24 lg:grid-cols-[300px_1fr] lg:pb-0">
+        {/* Left side: Deck list (desktop only, phones use the bottom bar) */}
+        <aside className="hidden lg:sticky lg:top-6 lg:block lg:self-start">
+          {renderDeckPanel(true)}
         </aside>
 
         {/* Right side: Search and cards */}
@@ -906,7 +1094,9 @@ async function saveDeck() {
                 </button>
               )}
             </div>
+           
 
+            
             <FiltersDropdown
               filters={filters}
               groups={filterGroups}
@@ -915,23 +1105,9 @@ async function saveDeck() {
                 changeFilters((prev) => ({
                   ...emptyFilters,
                   search: prev.search,
-                  ownedOnly: prev.ownedOnly,
                 }))
               }
             />
-
-            <button
-              type="button"
-              onClick={() => updateFilter("ownedOnly", !filters.ownedOnly)}
-              aria-pressed={filters.ownedOnly}
-              className={`rounded-xl px-5 py-3 text-base font-medium transition-colors ${
-                filters.ownedOnly
-                  ? "bg-foreground text-background"
-                  : "bg-card text-foreground ring-1 ring-foreground/15 hover:bg-muted"
-              }`}
-            >
-              Owned
-            </button>
           </div>
 
           {/* Result count and clear all */}
@@ -939,7 +1115,7 @@ async function saveDeck() {
             ref={gridTopRef}
             className="mb-6 flex min-h-9 scroll-mt-6 items-center justify-between gap-3"
           >
-            <span className="text-xl text-muted-foreground">
+            <span className="text-base text-muted-foreground sm:text-xl">
               {cards === null
                 ? `Loading cards... (${loadedSoFar} so far)`
                 : visibleCards.length === 0
@@ -987,7 +1163,7 @@ async function saveDeck() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-3">
                 {shownCards.map((card) => (
                   <PokemonCard
                     key={card.id}
@@ -998,6 +1174,8 @@ async function saveDeck() {
                     onAdd={() => addToDeck(card)}
                     addLabel={`Add ${card.name} to deck`}
                     addDisabled={!canAdd(card.id)}
+                    // Phones: no + button. Tap the card, then "Add to deck" in its details.
+                    hideAddOnMobile
                   />
                 ))}
               </div>
@@ -1014,11 +1192,78 @@ async function saveDeck() {
         </section>
       </div>
 
+      {/* Phones: deck summary pinned to the bottom of the screen */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-4 py-3 shadow-lg lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-bold">
+              {deckName}
+              {isDirty && (
+                <span className="text-pink-500" title="Unsaved changes">
+                  {" "}
+                  •
+                </span>
+              )}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {totalCards} / {DECK_LIMIT} cards
+            </p>
+          </div>
+
+          {/* New deck sits next to the deck name on phones, outside the deck sheet */}
+          <Button
+            variant="outline"
+            className="h-11 px-4 text-base"
+            onClick={startNewDeck}
+          >
+            <Plus className="size-4" />
+            New
+          </Button>
+
+          <Button
+            className="h-11 px-5 text-base"
+            onClick={() => setDeckOpen(true)}
+          >
+            View deck
+          </Button>
+        </div>
+      </div>
+
+      {/* Phones: the deck slides up as a sheet */}
+      {deckOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            className="absolute inset-0 bg-black/50"
+            onClick={() => setDeckOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Your deck"
+            className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-background p-4 pb-8 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold">Your deck</h2>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close deck"
+                onClick={() => setDeckOpen(false)}
+              >
+                <X className="size-5" />
+              </Button>
+            </div>
+            {renderDeckPanel(false)}
+          </div>
+        </div>
+      )}
+
       {/* Card details modal */}
       {selected && (
         <CardDetailsModal
           card={selected}
           qty={qtyInDeck(selected.id)}
+          ownedQty={ownedCards.get(selected.id) ?? 0}
           onClose={() => setSelected(null)}
           onAdd={() => addToDeck(selected)}
           disabled={!canAdd(selected.id)}
@@ -1046,170 +1291,146 @@ function FiltersDropdown({
 }: {
   filters: Filters;
   groups: FilterGroup[];
-  onChange: <K extends FilterKey | "sortOrder">(
+  onChange: <K extends FilterKey | "sortOrder" | "ownedOnly">(
     key: K,
     value: Filters[K],
   ) => void;
   onClear: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
 
-  // Total options picked across all groups, plus 1 if the sort was changed
+  // Total selected filters, including Owned
   const activeCount =
     groups.reduce((sum, group) => sum + filters[group.key].length, 0) +
-    (filters.sortOrder !== "az" ? 1 : 0);
+    (filters.sortOrder !== "az" ? 1 : 0) +
+    (filters.ownedOnly ? 1 : 0);
 
-  // Add the option if it isn't picked yet, remove it if it is
-  function toggleOptions(key: FilterKey, options: string[]) {
-    onChange(key, options);
-  }
-
-  // Close dropdown when clicking outside or pressing Escape
-  useEffect(() => {
-    if (!open) return;
-
-    function onClickOutside(e: MouseEvent) {
-      // Base UI (shadcn base component library) renders things like selects as a
-      // React portal with this data attribute attached.
-      const baseUiPortal = document.querySelector("[data-base-ui-portal]");
-
-      if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(e.target as Node) &&
-        !baseUiPortal?.contains(e.target as Node)
-      ) {
-        setOpen(false);
-      }
-    }
-
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", onClickOutside);
-    document.addEventListener("keydown", onKey);
-
-    return () => {
-      document.removeEventListener("mousedown", onClickOutside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  // The Popover handles opening, closing on Escape or a tap outside, and the
+  // animation. It also knows the Select menus inside it belong to it, so
+  // picking an option doesn't close the filters.
 
   return (
-    <div ref={wrapperRef} className="relative shrink-0">
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        className="gap-2 px-5 py-6 text-base"
+    <Popover open={open} onOpenChange={(next) => setOpen(next)}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 w-full gap-2 border-2 border-[#1B3CBF]/40 px-5 text-base text-[#1B3CBF] hover:bg-[#1B3CBF]/5 hover:text-[#1B3CBF] focus-visible:ring-[#2448D8]/40 sm:w-auto"
+          />
+        }
       >
         <SlidersHorizontal className="size-5" />
         Filters
         {activeCount > 0 && (
-          <span className="flex size-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+          <span className="h-12 flex-1 gap-2 border-2 border-[#1B3CBF]/40 px-5 text-base text-[#1B3CBF] hover:bg-[#1B3CBF]/5 hover:text-[#1B3CBF] focus-visible:ring-[#2448D8]/40 sm:flex-none">
             {activeCount}
           </span>
         )}
         <ChevronDown
           className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
         />
-      </Button>
+      </PopoverTrigger>
 
-      {/* Floating panel - does not move the cards */}
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Card filters"
-          className="absolute right-0 z-40 mt-2 max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-xl"
-        >
-          <h2 className="mb-5 text-xl font-semibold">Filter & Sort</h2>
-          <div className="space-y-5">
-            {groups.map((group) => (
-              <fieldset key={group.key}>
-                <legend className="mb-3 text-base font-medium">
-                  {group.label}
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  <Select
-                    multiple
-                    value={filters[group.key]}
-                    onValueChange={(values, details) => {
-                      toggleOptions(group.key, values);
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder={group.label} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {group.options.map((item) => (
-                        <SelectItem key={item} value={item}>
-                          {item}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </fieldset>
-            ))}
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border-2 border-[#1B3CBF]/30 bg-card p-5 shadow-xl ring-0"
+      >
+        <h2 className="mb-5 text-xl font-semibold">Filter & Sort</h2>
+        <div className="space-y-5">
+          {/* Owned cards only */}
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+            <span id="owned-only-label" className="text-base font-medium">
+              Owned cards only
+            </span>
 
-            {/* Sort dropdown */}
-            <div className="space-y-2">
-              <label
-                htmlFor="builder-sort-order"
-                className="text-base font-medium"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={filters.ownedOnly}
+              aria-labelledby="owned-only-label"
+              onClick={() => onChange("ownedOnly", !filters.ownedOnly)}
+              className={`inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300 focus-visible:ring-offset-2 ${
+                filters.ownedOnly ? "bg-green-600" : "bg-gray-400"
+              }`}
+            >
+              <span
+                className={`size-6 rounded-full bg-white shadow-sm transition-transform ${
+                  filters.ownedOnly ? "translate-x-6" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          {groups.map((group) => (
+            <fieldset key={group.key}>
+              <legend className="mb-3 text-base font-medium">
+                {group.label}
+              </legend>
+              <Select
+                multiple
+                value={filters[group.key]}
+                onValueChange={(values) => onChange(group.key, values ?? [])}
               >
-                Sort by
-              </label>
-
-              {/* <select
-                id="builder-sort-order"
-                value={filters.sortOrder}
-                onChange={(e) => onChange("sortOrder", e.target.value)}
-                className="w-full rounded-md border border-border bg-background p-3 text-base"
-              >
-                <option value="az">Name: A–Z</option>
-                <option value="za">Name: Z–A</option>
-              </select> */}
-              <Select value={filters.sortOrder} onValueChange={(e, v) => onChange("sortOrder", e)}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Sort Order" />
+                  <SelectValue placeholder={group.label} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem key="az" value="az">Name: A-Z</SelectItem>
-                  <SelectItem key="za" value="za">Name: Z-A</SelectItem>
+                  {group.options.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {item}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-            </div>
-          </div>
+            </fieldset>
+          ))}
 
-          {/* Clear and Done */}
-          <div className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClear}
-              disabled={activeCount === 0}
-              className="text-base"
+          {/* Sort dropdown */}
+          <div className="space-y-2">
+            <p className="text-base font-medium">Sort by</p>
+            <Select
+              value={filters.sortOrder}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  onChange("sortOrder", value);
+                }
+              }}
             >
-              Clear filters
-            </Button>
-
-            <Button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="text-base"
-            >
-              Done
-            </Button>
+              <SelectTrigger className="w-full" aria-label="Sort by">
+                <SelectValue placeholder="Sort Order" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="az">Name: A-Z</SelectItem>
+                <SelectItem value="za">Name: Z-A</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
-      )}
-    </div>
+
+        {/* Clear and Done */}
+        <div className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClear}
+            disabled={activeCount === 0}
+            className="text-base"
+          >
+            Clear filters
+          </Button>
+
+          <Button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="text-base"
+          >
+            Done
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -1245,7 +1466,7 @@ function Pagination({
   return (
     <nav
       aria-label="Card pages"
-      className="mt-8 flex flex-wrap items-center justify-center gap-2"
+      className="mt-8 flex items-center justify-center gap-2"
     >
       <Button
         variant="outline"
@@ -1257,28 +1478,36 @@ function Pagination({
         Prev
       </Button>
 
-      {getPageItems(currentPage, totalPages).map((item, i) =>
-        item === "..." ? (
-          <span
-            key={`dots-${i}`}
-            className="px-1 text-base text-muted-foreground"
-          >
-            …
-          </span>
-        ) : (
-          <Button
-            key={item}
-            variant={item === currentPage ? "default" : "outline"}
-            size="icon"
-            className="text-base"
-            aria-label={`Page ${item}`}
-            aria-current={item === currentPage ? "page" : undefined}
-            onClick={() => onPageChange(item)}
-          >
-            {item}
-          </Button>
-        ),
-      )}
+      {/* Phones: just "3 of 20" */}
+      <span className="px-2 text-base text-muted-foreground sm:hidden">
+        {currentPage} of {totalPages}
+      </span>
+
+      {/* Bigger screens: numbered page buttons */}
+      <div className="hidden items-center gap-2 sm:flex">
+        {getPageItems(currentPage, totalPages).map((item, i) =>
+          item === "..." ? (
+            <span
+              key={`dots-${i}`}
+              className="px-1 text-base text-muted-foreground"
+            >
+              …
+            </span>
+          ) : (
+            <Button
+              key={item}
+              variant={item === currentPage ? "default" : "outline"}
+              size="icon"
+              className="text-base"
+              aria-label={`Page ${item}`}
+              aria-current={item === currentPage ? "page" : undefined}
+              onClick={() => onPageChange(item)}
+            >
+              {item}
+            </Button>
+          ),
+        )}
+      </div>
 
       <Button
         variant="outline"
@@ -1328,12 +1557,14 @@ function DeckProgress({ total }: { total: number }) {
 function CardDetailsModal({
   card,
   qty,
+  ownedQty,
   onClose,
   onAdd,
   disabled,
 }: {
   card: TcgCard;
   qty: number;
+  ownedQty: number;
   onClose: () => void;
   onAdd: () => void;
   disabled: boolean;
@@ -1359,7 +1590,7 @@ function CardDetailsModal({
     { label: "Number", value: card.number },
     { label: "Finish", value: card.finishes.join(" / ") || "Normal" },
     { label: "Price", value: card.price },
-    { label: "Owned", value: card.owned ? "Yes" : "No" },
+    { label: "Owned", value: ownedQty > 0 ? `Yes (${ownedQty})` : "No" },
     {
       label: "In this deck",
       value: `${qty} / ${COPY_LIMIT}`,
