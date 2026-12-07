@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, Globe, Lock } from "lucide-react";
+import { ChevronLeft, ChevronRight, Globe, Lock, X } from "lucide-react";
 
 import Container from "@/components/custom/Container";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -33,6 +33,15 @@ const RECENT_DECK_COUNT = 5;
 // How many cards show under Recently added to collection
 const RECENT_CARD_COUNT = 4;
 
+// How many wishlist cards show on the dashboard itself
+const WISHLIST_PREVIEW_COUNT = 4;
+
+// How many wishlist cards show per page in the wishlist modal
+const WISHLIST_PAGE_SIZE = 8;
+
+// How many card ids to ask Supabase for at once (keeps the request URL short)
+const CARD_FETCH_CHUNK = 100;
+
 // One row of user_collections, with the card's details joined in
 type CollectionRow = {
   card_id: string;
@@ -49,6 +58,14 @@ type PreviewCard = {
   number: string;
   hp: number | null;
   stage?: string;
+};
+
+// A card one of your decks uses that you don't own enough copies of
+type WishlistItem = {
+  card: PreviewCard;
+  missing: number;
+  deckId: number;
+  deckName: string;
 };
 
 function rowToPreviewCard(row: CardRow): PreviewCard {
@@ -69,8 +86,31 @@ export default function DashboardPage() {
   const [cardsById, setCardsById] = useState<Map<string, PreviewCard>>(new Map());
   const [recentCollection, setRecentCollection] = useState<{ card: PreviewCard; qty: number }[]>([]);
   const [cardsOwned, setCardsOwned] = useState(0);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
+  const [wishlistOpen, setWishlistOpen] = useState(false);
+  const [wishlistPage, setWishlistPage] = useState(0);
   const [status, setStatus] = useState<"loading" | "loggedOut" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
+
+  // Stop the page behind the wishlist modal from scrolling while it's open
+  useEffect(() => {
+    if (!wishlistOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [wishlistOpen]);
+
+  // Escape closes the wishlist modal
+  useEffect(() => {
+    if (!wishlistOpen) return;
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setWishlistOpen(false);
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [wishlistOpen]);
 
   // Load your decks, then just the cards the dashboard needs to show
   useEffect(() => {
@@ -101,52 +141,14 @@ export default function DashboardPage() {
       }
 
       const loadedDecks: DeckRow[] = deckData ?? [];
-
-      // Only fetch the cards we need for the deck list: the first card of each
-      // recent deck, for its color square
-      const neededIds = new Set<string>();
-      for (const deck of loadedDecks.slice(0, RECENT_DECK_COUNT)) {
-        if (deck.cards.length > 0) neededIds.add(deck.cards[0]);
-      }
-
-      const loadedCards = new Map<string, PreviewCard>();
-      if (neededIds.size > 0) {
-        const { data: cardData, error: cardError } = await supabase
-          .from(CARDS_TABLE)
-          .select(CARD_COLUMNS)
-          .in("id", [...neededIds]);
-        if (cancelled) return;
-
-        // Missing cards just show a gray dot, so this isn't worth failing over
-        if (cardError) console.log(cardError.message);
-
-        for (const row of (cardData ?? []) as CardRow[]) {
-          loadedCards.set(row.id, rowToPreviewCard(row));
-        }
-      }
-
-      // Your collection, with each card's details joined in, newest first
       const userId = userData.user.id;
 
-      async function fetchCollection(newestFirst: boolean) {
-        let query = supabase
-          .from("user_collections")
-          .select(`card_id, card_quantity, cards!inner(${CARD_COLUMNS})`)
-          .eq("user_id", userId);
-
-        if (newestFirst) {
-          query = query.order("created_at", { ascending: false });
-        }
-
-        return await query;
-      }
-
-      let collectionResult = await fetchCollection(true);
-
-      // If the table doesn't have a created_at column, load it without sorting
-      if (collectionResult.error) {
-        collectionResult = await fetchCollection(false);
-      }
+      // Your collection, with each card's details joined in, newest first
+      const collectionResult = await supabase
+        .from("user_collections")
+        .select(`card_id, card_quantity, cards!inner(${CARD_COLUMNS})`)
+        .eq("user_id", userId)
+        .order("added_at", { ascending: false });
       if (cancelled) return;
 
       // The rest of the dashboard still works without the collection
@@ -165,10 +167,93 @@ export default function DashboardPage() {
         qty: Number(row.card_quantity ?? 1),
       }));
 
+      // ---- Wishlist: cards your decks use that you don't own enough of ----
+
+      // How many copies of each card you own
+      const ownedQty = new Map<string, number>();
+      for (const row of collectionRows) {
+        const current = ownedQty.get(row.card_id) ?? 0;
+        ownedQty.set(row.card_id, current + Number(row.card_quantity ?? 0));
+      }
+
+      // The most copies of each card any one deck uses, and the newest deck that uses it.
+      // Decks are newest first, so the first deck we see a card in is the newest one.
+      const neededQty = new Map<string, number>();
+      const deckForCard = new Map<string, DeckRow>();
+      for (const deck of loadedDecks) {
+        const copiesInDeck = new Map<string, number>();
+        for (const cardId of deck.cards) {
+          copiesInDeck.set(cardId, (copiesInDeck.get(cardId) ?? 0) + 1);
+        }
+
+        for (const [cardId, copies] of copiesInDeck) {
+          if (copies > (neededQty.get(cardId) ?? 0)) {
+            neededQty.set(cardId, copies);
+          }
+          if (!deckForCard.has(cardId)) {
+            deckForCard.set(cardId, deck);
+          }
+        }
+      }
+
+      const missingCards: { cardId: string; missing: number; deck: DeckRow }[] = [];
+      for (const [cardId, needed] of neededQty) {
+        const missing = needed - (ownedQty.get(cardId) ?? 0);
+        const deck = deckForCard.get(cardId);
+        if (missing > 0 && deck) {
+          missingCards.push({ cardId, missing, deck });
+        }
+      }
+
+      // ---- Load card details in one query ----
+      // The first card of each recent deck (for its color square) plus every wishlist card
+      const neededIds = new Set<string>();
+      for (const deck of loadedDecks.slice(0, RECENT_DECK_COUNT)) {
+        if (deck.cards.length > 0) neededIds.add(deck.cards[0]);
+      }
+      for (const item of missingCards) {
+        neededIds.add(item.cardId);
+      }
+
+      // Big wishlists can have hundreds of cards, so ask for them in chunks
+      const loadedCards = new Map<string, PreviewCard>();
+      const idList = [...neededIds];
+      for (let i = 0; i < idList.length; i += CARD_FETCH_CHUNK) {
+        const chunk = idList.slice(i, i + CARD_FETCH_CHUNK);
+        const { data: cardData, error: cardError } = await supabase
+          .from(CARDS_TABLE)
+          .select(CARD_COLUMNS)
+          .in("id", chunk);
+        if (cancelled) return;
+
+        // Missing cards just get skipped, so this isn't worth failing over
+        if (cardError) {
+          console.log(cardError.message);
+          continue;
+        }
+
+        for (const row of (cardData ?? []) as CardRow[]) {
+          loadedCards.set(row.id, rowToPreviewCard(row));
+        }
+      }
+
+      const wishlistItems: WishlistItem[] = [];
+      for (const item of missingCards) {
+        const card = loadedCards.get(item.cardId);
+        if (!card) continue;
+        wishlistItems.push({
+          card,
+          missing: item.missing,
+          deckId: item.deck.id,
+          deckName: item.deck.name || "Untitled Deck",
+        });
+      }
+
       setDecks(loadedDecks);
       setCardsById(loadedCards);
       setCardsOwned(totalOwned);
       setRecentCollection(recentCards);
+      setWishlist(wishlistItems);
       setStatus("ready");
     }
 
@@ -226,6 +311,39 @@ export default function DashboardPage() {
   ];
 
   const recentDecks = decks.slice(0, RECENT_DECK_COUNT);
+
+  const wishlistPreview = wishlist.slice(0, WISHLIST_PREVIEW_COUNT);
+
+  // Pages for the wishlist modal
+  const wishlistPageCount = Math.max(1, Math.ceil(wishlist.length / WISHLIST_PAGE_SIZE));
+  const pageStart = wishlistPage * WISHLIST_PAGE_SIZE;
+  const wishlistPageItems = wishlist.slice(pageStart, pageStart + WISHLIST_PAGE_SIZE);
+
+  function openWishlist() {
+    setWishlistPage(0);
+    setWishlistOpen(true);
+  }
+
+  function renderWishlistItem(item: WishlistItem) {
+    return (
+      <div key={item.card.id} className="flex flex-col gap-2">
+        <PokemonCard
+          card={item.card}
+          label={`Open ${item.deckName} in the builder`}
+          onOpen={() => router.push(`/builder/${item.deckId}`)}
+        />
+        <p className="truncate text-sm text-muted-foreground sm:text-base">
+          <span className="font-semibold text-foreground">Need {item.missing}</span> for{" "}
+          {item.deckName}
+        </p>
+      </div>
+    );
+  }
+
+  let wishlistEmptyText = "You own every card in your decks. Nice!";
+  if (decks.length === 0) {
+    wishlistEmptyText = "Build a deck and any cards you don't own will show up here.";
+  }
 
   return (
     <Container>
@@ -358,6 +476,104 @@ export default function DashboardPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Wishlist */}
+      <Card className="mt-8 shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-3xl font-bold">Wishlist</CardTitle>
+          <p className="text-base text-muted-foreground sm:text-lg">
+            
+          </p>
+          {wishlist.length > WISHLIST_PREVIEW_COUNT && (
+            <CardAction>
+              <button
+                type="button"
+                onClick={openWishlist}
+                className={buttonVariants({ variant: "link", size: "default" })}
+              >
+                <span className="text-lg">View all {wishlist.length}</span>
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            </CardAction>
+          )}
+        </CardHeader>
+
+        <CardContent>
+          {wishlist.length === 0 && (
+            <p className="py-6 text-center text-lg text-muted-foreground">{wishlistEmptyText}</p>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+            {wishlistPreview.map((item) => renderWishlistItem(item))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Wishlist modal with every card, a page at a time */}
+      {wishlistOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+          onClick={() => setWishlistOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wishlist-title"
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-t-2xl bg-background shadow-2xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-4 border-b p-4 sm:p-6">
+              <div>
+                <h2 id="wishlist-title" className="text-2xl font-bold sm:text-3xl">
+                  Wishlist
+                </h2>
+                <p className="text-base text-muted-foreground">
+                  {wishlist.length} cards to get
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setWishlistOpen(false)}
+                aria-label="Close wishlist"
+              >
+                <X className="size-5" />
+              </Button>
+            </div>
+
+            {/* Cards for this page */}
+            <div className="overflow-y-auto overscroll-contain p-4 sm:p-6">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+                {wishlistPageItems.map((item) => renderWishlistItem(item))}
+              </div>
+            </div>
+
+            {/* Page controls */}
+            <div className="flex items-center justify-between gap-4 border-t p-4">
+              <Button
+                variant="outline"
+                onClick={() => setWishlistPage(wishlistPage - 1)}
+                disabled={wishlistPage === 0}
+              >
+                <ChevronLeft className="size-4" />
+                Prev
+              </Button>
+              <p className="text-base text-muted-foreground">
+                Page {wishlistPage + 1} of {wishlistPageCount}
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => setWishlistPage(wishlistPage + 1)}
+                disabled={wishlistPage >= wishlistPageCount - 1}
+              >
+                Next
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Container>
   );
 }
