@@ -111,29 +111,22 @@ export default function ProfilePage() {
   const displayName = profile.email.split("@")[0];
   const initial = displayName.charAt(0).toUpperCase();
 
-  const publicDecks = decks.filter((deck) => deck.public).length;
-  // Each deck stores one id per copy, so the list length is its card count
-  const totalCards = decks.reduce((sum, deck) => sum + deck.cards.length, 0);
-
-  const stats = [
-    { value: decks.length, label: "Decks built", ring: "ring-yellow-300" },
-    { value: publicDecks, label: "Public decks", ring: "ring-green-300" },
-    { value: totalCards, label: "Cards in decks", ring: "ring-pink-300" },
-  ];
-
   return (
     <Container>
-      <div className="space-y-8 py-6">
+      <div className="space-y-5 py-4 sm:space-y-8 sm:py-6">
         {/* Who you are */}
         <Card className="shadow-md">
-          <CardContent className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
-            <div className="flex size-20 shrink-0 items-center justify-center rounded-full bg-yellow-300 text-4xl font-extrabold ring-4 ring-yellow-100">
+          <CardContent className="flex flex-col items-center gap-4 px-4 text-center sm:flex-row sm:gap-5 sm:px-6 sm:text-left">
+            <div className="flex size-16 shrink-0 items-center justify-center rounded-full bg-yellow-300 text-3xl font-extrabold ring-4 ring-yellow-100 sm:size-20 sm:text-4xl">
               {initial}
             </div>
 
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-3xl font-bold sm:text-4xl">{displayName}</h1>
-              <p className="truncate text-base text-muted-foreground">{profile.email}</p>
+            {/* w-full so long names and emails stay inside the card when it's stacked on phones */}
+            <div className="w-full min-w-0 flex-1">
+              <h1 className="truncate text-2xl font-bold sm:text-4xl">{displayName}</h1>
+              <p className="break-all text-base text-muted-foreground sm:truncate sm:break-normal">
+                {profile.email}
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">Member since {profile.memberSince}</p>
             </div>
 
@@ -234,13 +227,13 @@ function ChangePasswordCard({ email }: { email: string }) {
 
   return (
     <Card className="shadow-md">
-      <CardContent>
-        <h2 className="mb-4 flex items-center gap-2 text-2xl font-bold">
-          <KeyRound className="size-6" />
+      <CardContent className="px-4 sm:px-6">
+        <h2 className="mb-4 flex items-center gap-2 text-xl font-bold sm:text-2xl">
+          <KeyRound className="size-5 sm:size-6" />
           Change password
         </h2>
 
-        <form onSubmit={handleSubmit} className="max-w-md space-y-4">
+        <form onSubmit={handleSubmit} className="w-full space-y-4 sm:max-w-md">
           <div className="space-y-2">
             <label htmlFor="current-password" className="text-base font-medium">
               Current password
@@ -289,7 +282,7 @@ function ChangePasswordCard({ email }: { email: string }) {
 
           <FormMessage message={message} />
 
-          <Button type="submit" disabled={saving} className="h-11 px-5 text-base">
+          <Button type="submit" disabled={saving} className="h-12 w-full px-5 text-base sm:h-11 sm:w-auto">
             {buttonText}
           </Button>
         </form>
@@ -382,9 +375,9 @@ function DangerZone({
 
   return (
     <Card className="shadow-md ring-2 ring-red-200">
-      <CardContent className="space-y-6">
-        <h2 className="flex items-center gap-2 text-2xl font-bold text-red-700">
-          <TriangleAlert className="size-6" />
+      <CardContent className="space-y-6 px-4 sm:px-6">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-red-700 sm:text-2xl">
+          <TriangleAlert className="size-5 sm:size-6" />
           Danger zone
         </h2>
 
@@ -402,7 +395,7 @@ function DangerZone({
             variant="outline"
             onClick={resetDecks}
             disabled={resetting}
-            className="h-11 px-5 text-base text-red-700"
+            className="h-12 w-full px-5 text-base text-red-700 sm:h-11 sm:w-auto"
           >
             <Trash2 className="size-4" />
             {resetButtonText}
@@ -414,11 +407,11 @@ function DangerZone({
           <div>
             <h3 className="text-lg font-semibold">Delete account</h3>
             <p className="text-base text-muted-foreground">
-              Permanently deletes your account and all your decks. This can&apos;t be undone.
+              Permanently deletes your account, your decks, and your collection. This can&apos;t be undone.
             </p>
           </div>
 
-          <div className="max-w-md space-y-2">
+          <div className="w-full space-y-2 sm:max-w-md">
             <label htmlFor="delete-confirm" className="text-base font-medium">
               Type {DELETE_CONFIRM_WORD} to confirm
             </label>
@@ -426,6 +419,10 @@ function DangerZone({
               id="delete-confirm"
               type="text"
               autoComplete="off"
+              // Phones start in caps lock, so typing DELETE is easier
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               value={deleteText}
               onChange={(e) => setDeleteText(e.target.value)}
               className={inputClass}
@@ -438,7 +435,7 @@ function DangerZone({
             type="button"
             onClick={deleteAccount}
             disabled={deleting || deleteText !== DELETE_CONFIRM_WORD}
-            className="h-11 bg-red-600 px-5 text-base text-white hover:bg-red-700"
+            className="h-12 w-full bg-red-600 px-5 text-base text-white hover:bg-red-700 sm:h-11 sm:w-auto"
           >
             {deleteButtonText}
           </Button>
