@@ -57,10 +57,10 @@ export function LoginForm({
 
   return (
   <div className={cn("w-full max-w-2xl", className)} {...props}>
-    <Card className="min-h-[620px] w-full py-10 sm:py-12">
+    <Card className="w-full border-t-4 border-t-[#E6562A] bg-white py-8 shadow-lg sm:py-10">
       {/* Card Header */}
       <CardHeader className="px-6 text-center sm:px-10">
-        <CardTitle className="text-4xl font-semibold sm:text-5xl">
+        <CardTitle className="text-4xl font-extrabold tracking-tight text-[#1B3CBF] sm:text-5xl">
           Log in
         </CardTitle>
 
@@ -83,7 +83,7 @@ export function LoginForm({
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
-              className="h-14 px-4 text-lg md:text-lg"
+              className="h-14 px-4 text-lg focus-visible:border-[#2448D8] focus-visible:ring-[#2448D8]/30 md:text-lg"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -99,7 +99,7 @@ export function LoginForm({
 
               <Link
                 href="/auth/forgot-password"
-                className="text-base text-red-700 hover:underline sm:text-lg"
+                className="text-base text-primary hover:underline sm:text-lg"
               >
                 Forgot Password?
               </Link>
@@ -110,7 +110,7 @@ export function LoginForm({
               type="password"
               autoComplete="current-password"
               placeholder="Enter your password"
-              className="h-14 px-4 text-lg md:text-lg"
+              className="h-14 px-4 text-lg focus-visible:border-[#2448D8] focus-visible:ring-[#2448D8]/30 md:text-lg"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -128,7 +128,7 @@ export function LoginForm({
             type="submit"
             size="lg"
             disabled={isLoading}
-            className="h-14 w-full bg-yellow-400 text-lg font-semibold text-black hover:bg-yellow-500"
+            className="h-14 w-full bg-[#2448D8] text-lg font-bold text-white hover:bg-[#1B3CBF] focus-visible:ring-[#2448D8]/40"
           >
             {isLoading ? "Logging in..." : "Log in"}
           </Button>
@@ -137,11 +137,11 @@ export function LoginForm({
 
       {/* Create Account */}
       <CardFooter className="justify-center border-t-0 bg-transparent px-6 sm:px-10">
-        <p className="text-center text-lg text-muted-foreground">
-          Don&apos;t have an account?{" "}
+        <p className="flex flex-col items-center text-center text-lg leading-tight text-muted-foreground">
+        <span>Don&apos;t have an account?</span>
           <Link
             href="/auth/sign-up"
-            className="font-medium text-red-700 hover:underline"
+           className="whitespace-nowrap font-medium text-primary underline-offset-4 hover:underline"
           >
             Create Account
           </Link>
