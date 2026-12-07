@@ -11,6 +11,7 @@ import {
   Library,
   LogIn,
   Menu,
+  User,
   X,
 } from "lucide-react";
 
@@ -30,6 +31,7 @@ const navLinks = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/builder", label: "Builder", icon: Hammer },
   { href: "/collection", label: "Collection", icon: Library },
+  { href: "/profile", label: "Profile", icon: User },
 ];
 
 export default function Navbar() {
