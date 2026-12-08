@@ -19,7 +19,6 @@ import PokemonCard from "@/components/ui/PokemonCard";
 import { getTypeColor } from "@/components/custom/CardArt";
 import cardpack from "@/images/coolpack2.png";
 import { createClient } from "@/lib/supabase/client";
-import { DeckRow } from "@/lib/supabase/types";
 import {
   CARD_COLUMNS,
   CARDS_TABLE,
@@ -28,6 +27,9 @@ import {
   parseHp,
   type CardRow,
 } from "@/lib/tcg-cards";
+import { Tables } from "@/lib/supabase/database.types";
+
+type DeckRow = Tables<"user_decks">;
 
 // How many decks show under Recent Decks
 const RECENT_DECK_COUNT = 4;
@@ -85,13 +87,19 @@ function rowToPreviewCard(row: CardRow): PreviewCard {
 export default function DashboardPage() {
   const router = useRouter();
   const [decks, setDecks] = useState<DeckRow[]>([]);
-  const [cardsById, setCardsById] = useState<Map<string, PreviewCard>>(new Map());
-  const [recentCollection, setRecentCollection] = useState<{ card: PreviewCard; qty: number }[]>([]);
+  const [cardsById, setCardsById] = useState<Map<string, PreviewCard>>(
+    new Map(),
+  );
+  const [recentCollection, setRecentCollection] = useState<
+    { card: PreviewCard; qty: number }[]
+  >([]);
   const [cardsOwned, setCardsOwned] = useState(0);
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [wishlistPage, setWishlistPage] = useState(0);
-  const [status, setStatus] = useState<"loading" | "loggedOut" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<
+    "loading" | "loggedOut" | "ready" | "error"
+  >("loading");
   const [errorMessage, setErrorMessage] = useState("");
 
   // Stop the page behind the wishlist modal from scrolling while it's open
@@ -120,7 +128,8 @@ export default function DashboardPage() {
     let cancelled = false;
 
     async function loadDashboard() {
-      const { data: userData, error: userError } = await supabase.auth.getUser();
+      const { data: userData, error: userError } =
+        await supabase.auth.getUser();
       if (cancelled) return;
 
       if (userError || !userData.user) {
@@ -156,7 +165,8 @@ export default function DashboardPage() {
       // The rest of the dashboard still works without the collection
       if (collectionResult.error) console.log(collectionResult.error.message);
 
-      const collectionRows = (collectionResult.data ?? []) as unknown as CollectionRow[];
+      const collectionRows = (collectionResult.data ??
+        []) as unknown as CollectionRow[];
 
       // Every copy counts toward "Cards owned"
       const totalOwned = collectionRows.reduce(
@@ -164,10 +174,12 @@ export default function DashboardPage() {
         0,
       );
 
-      const recentCards = collectionRows.slice(0, RECENT_CARD_COUNT).map((row) => ({
-        card: rowToPreviewCard(row.cards),
-        qty: Number(row.card_quantity ?? 1),
-      }));
+      const recentCards = collectionRows
+        .slice(0, RECENT_CARD_COUNT)
+        .map((row) => ({
+          card: rowToPreviewCard(row.cards),
+          qty: Number(row.card_quantity ?? 1),
+        }));
 
       // ---- Wishlist: cards your decks use that you don't own enough of ----
 
@@ -198,7 +210,8 @@ export default function DashboardPage() {
         }
       }
 
-      const missingCards: { cardId: string; missing: number; deck: DeckRow }[] = [];
+      const missingCards: { cardId: string; missing: number; deck: DeckRow }[] =
+        [];
       for (const [cardId, needed] of neededQty) {
         const missing = needed - (ownedQty.get(cardId) ?? 0);
         const deck = deckForCard.get(cardId);
@@ -269,7 +282,9 @@ export default function DashboardPage() {
   if (status === "loading") {
     return (
       <Container>
-        <p className="py-16 text-center text-lg text-muted-foreground">Loading your dashboard...</p>
+        <p className="py-16 text-center text-lg text-muted-foreground">
+          Loading your dashboard...
+        </p>
       </Container>
     );
   }
@@ -279,7 +294,9 @@ export default function DashboardPage() {
       <Container>
         <div className="py-16 text-center">
           <h1 className="text-3xl font-bold">You&apos;re not logged in</h1>
-          <p className="mt-2 text-lg text-muted-foreground">Log in to see your collection and decks.</p>
+          <p className="mt-2 text-lg text-muted-foreground">
+            Log in to see your collection and decks.
+          </p>
           <Link
             href="/auth/login"
             className="mt-6 inline-flex h-12 items-center rounded-lg bg-primary px-6 text-base font-medium text-primary-foreground hover:bg-primary/80"
@@ -295,7 +312,9 @@ export default function DashboardPage() {
     return (
       <Container>
         <div className="py-16 text-center">
-          <p className="text-lg font-medium">Couldn&apos;t load your dashboard.</p>
+          <p className="text-lg font-medium">
+            Couldn&apos;t load your dashboard.
+          </p>
           <p className="mt-2 text-base text-muted-foreground">{errorMessage}</p>
         </div>
       </Container>
@@ -315,9 +334,15 @@ export default function DashboardPage() {
   const wishlistPreview = wishlist.slice(0, WISHLIST_PREVIEW_COUNT);
 
   // Pages for the wishlist modal
-  const wishlistPageCount = Math.max(1, Math.ceil(wishlist.length / WISHLIST_PAGE_SIZE));
+  const wishlistPageCount = Math.max(
+    1,
+    Math.ceil(wishlist.length / WISHLIST_PAGE_SIZE),
+  );
   const pageStart = wishlistPage * WISHLIST_PAGE_SIZE;
-  const wishlistPageItems = wishlist.slice(pageStart, pageStart + WISHLIST_PAGE_SIZE);
+  const wishlistPageItems = wishlist.slice(
+    pageStart,
+    pageStart + WISHLIST_PAGE_SIZE,
+  );
 
   function openWishlist() {
     setWishlistPage(0);
@@ -333,8 +358,10 @@ export default function DashboardPage() {
           onOpen={() => router.push(`/builder/${item.deckId}`)}
         />
         <p className="truncate text-sm text-muted-foreground">
-          <span className="font-semibold text-foreground">Need {item.missing}</span> for{" "}
-          {item.deckName}
+          <span className="font-semibold text-foreground">
+            Need {item.missing}
+          </span>{" "}
+          for {item.deckName}
         </p>
       </div>
     );
@@ -342,7 +369,8 @@ export default function DashboardPage() {
 
   let wishlistEmptyText = "You own every card in your decks. Nice!";
   if (decks.length === 0) {
-    wishlistEmptyText = "Build a deck and any cards you don't own will show up here.";
+    wishlistEmptyText =
+      "Build a deck and any cards you don't own will show up here.";
   }
 
   return (
@@ -393,7 +421,9 @@ export default function DashboardPage() {
               className={`h-13 w-1.5 shrink-0 rounded-full ${stat.accent}`}
             />
             <div>
-              <p className="text-3xl leading-none font-extrabold">{stat.value}</p>
+              <p className="text-3xl leading-none font-extrabold">
+                {stat.value}
+              </p>
               <p className="mt-1 text-xs leading-tight text-muted-foreground sm:text-sm">
                 {stat.label}
               </p>
@@ -422,7 +452,10 @@ export default function DashboardPage() {
             {recentDecks.length === 0 && (
               <p className="py-6 text-center text-base text-muted-foreground">
                 You haven&apos;t saved any decks yet.{" "}
-                <Link href="/builder" className="font-semibold text-foreground underline">
+                <Link
+                  href="/builder"
+                  className="font-semibold text-foreground underline"
+                >
                   Build your first one
                 </Link>
                 .
@@ -502,7 +535,10 @@ export default function DashboardPage() {
             {recentCollection.length === 0 && (
               <p className="py-6 text-center text-base text-muted-foreground">
                 Your collection is empty.{" "}
-                <Link href="/collection" className="font-semibold text-foreground underline">
+                <Link
+                  href="/collection"
+                  className="font-semibold text-foreground underline"
+                >
                   Add your first cards
                 </Link>
                 .
@@ -548,7 +584,9 @@ export default function DashboardPage() {
 
         <CardContent>
           {wishlist.length === 0 && (
-            <p className="py-6 text-center text-base text-muted-foreground">{wishlistEmptyText}</p>
+            <p className="py-6 text-center text-base text-muted-foreground">
+              {wishlistEmptyText}
+            </p>
           )}
 
           <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
@@ -573,7 +611,10 @@ export default function DashboardPage() {
             {/* Header */}
             <div className="flex items-center justify-between gap-4 border-b p-4 sm:p-6">
               <div>
-                <h2 id="wishlist-title" className="text-2xl font-bold sm:text-3xl">
+                <h2
+                  id="wishlist-title"
+                  className="text-2xl font-bold sm:text-3xl"
+                >
                   Wishlist
                 </h2>
                 <p className="text-base text-muted-foreground">

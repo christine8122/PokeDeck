@@ -9,7 +9,8 @@ import Container from "@/components/custom/Container";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
-import { DeckRow } from "@/lib/supabase/types";
+import { Tables } from "@/lib/supabase/database.types";
+type DeckRow = Tables<"user_decks">;
 
 // Just the account details this page shows
 type Profile = {
